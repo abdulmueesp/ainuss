@@ -4,7 +4,7 @@ import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { menuData } from "../components/menuData";
 import { MdLogout } from "react-icons/md";
 import { FiMenu } from "react-icons/fi";
-import logo1 from "../assets/logoc.png"
+import logo1 from "../assets/logoc.PNG"
 import { Modal, message } from "antd";
 
 interface AdminLayoutProps {
