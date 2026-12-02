@@ -16,7 +16,6 @@ import {
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
-import { IoEyeOutline, IoPencilOutline } from "react-icons/io5";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
 import { useNavigate } from "react-router-dom";
