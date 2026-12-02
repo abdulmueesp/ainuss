@@ -11,6 +11,8 @@ import {
   getServiceById,
   createService,
   updateService,
+  getItems,
+  type BoxChecklistItem,
 } from "../../utils/localStorageDb";
 // import dayjs from "dayjs";
 
@@ -38,14 +40,13 @@ const CreateService = ({ categories, subcategories }: any) => {
                 res.highlightBadges?.map((b: any) =>
                   typeof b === "string" ? b : b.id
                 ) || [],
-              sellingPrice: res.sellingPrice,
-              slashedMrp: res.slashedMrp,
+              serviceCharge: res.serviceCharge ?? res.sellingPrice,
               shortDescription: res.shortDescription || "",
               inStock: typeof res.inStock === "boolean" ? res.inStock : !!res.status,
               whatsInsideBox:
                 res.whatsInsideBox && res.whatsInsideBox.length > 0
                   ? res.whatsInsideBox
-                  : [{ label: "", checked: true }],
+                  : [{ itemId: undefined, label: "", checked: true }],
               productImages:
                 res.productImages?.map((img: string, index: number) => ({
                   uid: `${index}`,
@@ -85,7 +86,7 @@ const CreateService = ({ categories, subcategories }: any) => {
   ];
 
   const stepFieldMap: Record<number, string[]> = {
-    0: ["productTitle", "category", "sellingPrice", "shortDescription"],
+    0: ["productTitle", "category", "serviceCharge", "shortDescription"],
     1: [],
     2: [],
   };
@@ -96,7 +97,7 @@ const CreateService = ({ categories, subcategories }: any) => {
         const boxItems = form.getFieldValue("whatsInsideBox") || [];
         const boxFields: Array<string | (string | number)[]> = [
           ["whatsInsideBox"],
-          ...boxItems.map((_: any, idx: number) => ["whatsInsideBox", idx, "label"]),
+          ...boxItems.map((_: any, idx: number) => ["whatsInsideBox", idx, "itemId"]),
         ];
         await form.validateFields(boxFields);
       } else {
@@ -135,13 +136,34 @@ const CreateService = ({ categories, subcategories }: any) => {
         .slice(0, 4)
       : [];
 
+    const availableItems = getItems({ page: 1, pageSize: 1000 }).data || [];
+    const itemMap = new Map(availableItems.map((it) => [it.id, it]));
+
     const cleanedBoxItems = Array.isArray(values.whatsInsideBox)
       ? values.whatsInsideBox
-        .filter((item: any) => item && typeof item.label === "string" && item.label.trim() !== "")
-        .map((item: any) => ({
-          label: item.label.trim(),
-          checked: item.checked ?? true,
-        }))
+          .map((item: any): BoxChecklistItem | null => {
+            const matched = item?.itemId ? itemMap.get(item.itemId) : undefined;
+            if (matched) {
+              return {
+                itemId: matched.id,
+                label: matched.name,
+                price: Number(matched.price ?? 0),
+                image: matched.images?.[0] || "",
+                checked: item.checked ?? true,
+              };
+            }
+            if (item && typeof item.label === "string" && item.label.trim() !== "") {
+              return {
+                itemId: item.itemId,
+                label: item.label.trim(),
+                price: item.price,
+                image: item.image,
+                checked: item.checked ?? true,
+              };
+            }
+            return null;
+          })
+          .filter((entry: BoxChecklistItem | null): entry is BoxChecklistItem => entry !== null)
       : [];
 
     if (cleanedBoxItems.length < 1) {
@@ -157,11 +179,7 @@ const CreateService = ({ categories, subcategories }: any) => {
       productTitle: String(values.productTitle || "").trim(),
       serviceName: String(values.productTitle || "").trim(),
       highlightBadges: Array.isArray(values.highlightBadges) ? values.highlightBadges : [],
-      sellingPrice: Number(values.sellingPrice ?? 0),
-      slashedMrp:
-        values.slashedMrp !== undefined && values.slashedMrp !== null
-          ? Number(values.slashedMrp)
-          : null,
+      serviceCharge: Number(values.serviceCharge ?? 0),
       shortDescription: values.shortDescription ? String(values.shortDescription).trim() : "",
       whatsInsideBox: cleanedBoxItems,
       productImages: rawImages,
@@ -218,7 +236,7 @@ const CreateService = ({ categories, subcategories }: any) => {
           requiredMark={false}
           initialValues={{
             inStock: true,
-            whatsInsideBox: [{ label: "", checked: true }],
+            whatsInsideBox: [{ itemId: undefined, label: "", checked: true }],
           }}
         >
           <div style={{ display: current === 0 ? 'block' : 'none' }}>

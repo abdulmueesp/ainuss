@@ -24,8 +24,36 @@ export interface HighlightBadgeRecord {
   image: string;
 }
 
+export interface ItemRecord {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  offerPrice?: number | null;
+  images: string[];
+}
+
+export interface OrderRecord {
+  id: string;
+  username: string;
+  name: string;
+  price: number;
+  description: string;
+  paymentId: string;
+  images: string[];
+}
+
+export interface UserRecord {
+  id: string;
+  userId: string;
+  email: string;
+}
+
 export interface BoxChecklistItem {
+  itemId?: string;
   label: string;
+  price?: number;
+  image?: string;
   checked?: boolean;
 }
 
@@ -45,7 +73,8 @@ export interface ServiceRecord {
   slug?: string;
   category: RelationRef | null;
   highlightBadges?: HighlightBadgeRecord[];
-  sellingPrice: number;
+  serviceCharge: number;
+  sellingPrice?: number;
   slashedMrp?: number | null;
   productImages?: string[];
   whatsInsideBox?: BoxChecklistItem[];
@@ -89,6 +118,9 @@ const STORAGE_KEYS = {
   SUBCATEGORIES: "crafty_admin_subcategories",
   HIGHLIGHT_BADGES: "crafty_admin_highlight_badges",
   SERVICES: "crafty_admin_services",
+  ITEMS: "crafty_admin_items",
+  ORDERS: "crafty_admin_orders",
+  USERS: "crafty_admin_users",
 } as const;
 
 const SEED_TOWNS: TownRecord[] = [
@@ -129,6 +161,70 @@ const SEED_HIGHLIGHT_BADGES: HighlightBadgeRecord[] = [
   { id: "badge-4", name: "New Arrival", image: makeBadgeSvg("#2563eb", "NEW") },
 ];
 
+const SEED_ITEMS: ItemRecord[] = [
+  {
+    id: "item-1",
+    name: "Beeswax Candle Tin",
+    description: "Hand-poured natural beeswax candle in a reusable matte travel tin.",
+    price: 299,
+    offerPrice: 249,
+    images: [makeBadgeSvg("#007575", "ITEM 1")],
+  },
+  {
+    id: "item-2",
+    name: "Woven Jute Coaster Set",
+    description: "Set of 4 braided organic jute coasters finished with stitched edges.",
+    price: 499,
+    offerPrice: 399,
+    images: [makeBadgeSvg("#35D18B", "ITEM 2")],
+  },
+  {
+    id: "item-3",
+    name: "Ceramic Espresso Cup",
+    description: "Small-batch speckled stoneware cup glazed for daily espresso use.",
+    price: 349,
+    offerPrice: 299,
+    images: [makeBadgeSvg("#2563eb", "ITEM 3")],
+  },
+];
+
+const SEED_ORDERS: OrderRecord[] = [
+  {
+    id: "ord-1",
+    username: "Ayesha Khan",
+    name: "Artisan Soy Candle Gift Set",
+    price: 948,
+    description: "Includes Beeswax Candle Tin + Woven Jute Coaster Set with gift wrap.",
+    paymentId: "pay_P9xK2mQ8vN1a",
+    images: [makeBadgeSvg("#007575", "ORD 1"), makeBadgeSvg("#35D18B", "BOX 1")],
+  },
+  {
+    id: "ord-2",
+    username: "Rahul Menon",
+    name: "Hand-Carved Oak Serving Tray",
+    price: 699,
+    description: "Custom oak tray order with beeswax polish and Woven Jute Coaster Set.",
+    paymentId: "pay_R4tL7wZ3cB8e",
+    images: [makeBadgeSvg("#b45309", "ORD 2")],
+  },
+  {
+    id: "ord-3",
+    username: "Sneha Nair",
+    name: "Glazed Ceramic Ribbed Vase",
+    price: 449,
+    description: "Matte sage ceramic vase packed with Ceramic Espresso Cup.",
+    paymentId: "pay_M6nV1yH5dK9p",
+    images: [makeBadgeSvg("#2563eb", "ORD 3")],
+  },
+];
+
+const SEED_USERS: UserRecord[] = [
+  { id: "usr-1", userId: "USR-1001", email: "ayesha.khan@example.com" },
+  { id: "usr-2", userId: "USR-1002", email: "rahul.menon@example.com" },
+  { id: "usr-3", userId: "USR-1003", email: "sneha.nair@example.com" },
+  { id: "usr-4", userId: "USR-1004", email: "arjun.das@example.com" },
+];
+
 const makeProductSvg = (bg: string, title: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><rect width="240" height="240" rx="18" fill="${bg}"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="18">${title}</text></svg>`
@@ -141,13 +237,11 @@ const SEED_SERVICES: StoredServiceRecord[] = [
     serviceName: "Artisan Soy Candle Gift Set",
     category: "cat-1",
     highlightBadges: ["badge-1", "badge-2"],
-    sellingPrice: 799,
-    slashedMrp: 1199,
+    serviceCharge: 150,
     productImages: [makeProductSvg("#007575", "Soy Candle Set")],
     whatsInsideBox: [
-      { label: "2x Hand-poured Soy Wax Candles", checked: true },
-      { label: "1x Wooden Coaster Lid", checked: true },
-      { label: "1x Scent Care Card", checked: true },
+      { itemId: "item-1", label: "Beeswax Candle Tin", price: 299, checked: true },
+      { itemId: "item-2", label: "Woven Jute Coaster Set", price: 499, checked: true },
     ],
     shortDescription: "Hand-poured natural soy wax candle gift box with calming lavender and vanilla notes.",
     inStock: true,
@@ -161,12 +255,10 @@ const SEED_SERVICES: StoredServiceRecord[] = [
     serviceName: "Hand-Carved Oak Serving Tray",
     category: "cat-3",
     highlightBadges: ["badge-2", "badge-3"],
-    sellingPrice: 1499,
-    slashedMrp: 1999,
+    serviceCharge: 200,
     productImages: [makeProductSvg("#b45309", "Oak Tray")],
     whatsInsideBox: [
-      { label: "1x Solid Oak Serving Tray", checked: true },
-      { label: "1x Beeswax Polish Sample", checked: true },
+      { itemId: "item-2", label: "Woven Jute Coaster Set", price: 499, checked: true },
     ],
     shortDescription: "Sustainably sourced solid oak serving tray finished with food-safe natural oil.",
     inStock: true,
@@ -180,12 +272,10 @@ const SEED_SERVICES: StoredServiceRecord[] = [
     serviceName: "Glazed Ceramic Ribbed Vase",
     category: "cat-5",
     highlightBadges: ["badge-4"],
-    sellingPrice: 949,
-    slashedMrp: 1299,
+    serviceCharge: 100,
     productImages: [makeProductSvg("#2563eb", "Ceramic Vase")],
     whatsInsideBox: [
-      { label: "1x Glazed Ceramic Vase (22cm)", checked: true },
-      { label: "Protective Honeycomb Wrap", checked: true },
+      { itemId: "item-3", label: "Ceramic Espresso Cup", price: 349, checked: true },
     ],
     shortDescription: "Wheel-thrown stoneware vase with a matte sage glaze, ideal for dried or fresh florals.",
     inStock: false,
@@ -465,6 +555,155 @@ export function deleteHighlightBadge(id: string): void {
   );
 }
 
+// ---------------- ITEMS ----------------
+export function getItems(params?: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}) {
+  const all = readCollection<ItemRecord>(STORAGE_KEYS.ITEMS, SEED_ITEMS).map((item) => ({
+    ...item,
+    price: Number(item.price ?? 0),
+    offerPrice:
+      item.offerPrice !== undefined && item.offerPrice !== null
+        ? Number(item.offerPrice)
+        : null,
+  }));
+  const search = params?.search?.trim().toLowerCase() || "";
+  const filtered = search
+    ? all.filter(
+        (item) =>
+          item.name.toLowerCase().includes(search) ||
+          item.description.toLowerCase().includes(search)
+      )
+    : all;
+  return paginate(filtered, params?.page ?? 1, params?.pageSize ?? 10);
+}
+
+export function createItem(payload: {
+  name: string;
+  description: string;
+  price: number;
+  offerPrice?: number | null;
+  images: string[];
+}): ItemRecord {
+  const all = readCollection<ItemRecord>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+  const record: ItemRecord = {
+    id: generateId("item"),
+    name: payload.name.trim(),
+    description: payload.description.trim(),
+    price: Number(payload.price ?? 0),
+    offerPrice:
+      payload.offerPrice !== undefined && payload.offerPrice !== null
+        ? Number(payload.offerPrice)
+        : null,
+    images: (payload.images || []).slice(0, 2),
+  };
+  writeCollection(STORAGE_KEYS.ITEMS, [record, ...all]);
+  return record;
+}
+
+export function updateItem(
+  id: string,
+  payload: {
+    name: string;
+    description: string;
+    price: number;
+    offerPrice?: number | null;
+    images: string[];
+  }
+): ItemRecord {
+  const all = readCollection<ItemRecord>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+  let updated: ItemRecord | null = null;
+  const next = all.map((item) => {
+    if (item.id === id) {
+      updated = {
+        ...item,
+        name: payload.name.trim(),
+        description: payload.description.trim(),
+        price: Number(payload.price ?? 0),
+        offerPrice:
+          payload.offerPrice !== undefined && payload.offerPrice !== null
+            ? Number(payload.offerPrice)
+            : null,
+        images: (payload.images || []).slice(0, 2),
+      };
+      return updated;
+    }
+    return item;
+  });
+  if (!updated) throw new Error("Item not found");
+  writeCollection(STORAGE_KEYS.ITEMS, next);
+  return updated;
+}
+
+export function deleteItem(id: string): void {
+  const all = readCollection<ItemRecord>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+  writeCollection(
+    STORAGE_KEYS.ITEMS,
+    all.filter((item) => item.id !== id)
+  );
+}
+
+// ---------------- ORDERS ----------------
+export function getOrders(params?: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}) {
+  const all = readCollection<OrderRecord>(STORAGE_KEYS.ORDERS, SEED_ORDERS).map((order) => ({
+    ...order,
+    username: order.username || "Customer",
+    price: Number(order.price ?? 0),
+    images: Array.isArray(order.images) ? order.images : [],
+  }));
+  const search = params?.search?.trim().toLowerCase() || "";
+  const filtered = search
+    ? all.filter(
+        (order) =>
+          order.username.toLowerCase().includes(search) ||
+          order.name.toLowerCase().includes(search) ||
+          order.description.toLowerCase().includes(search) ||
+          order.paymentId.toLowerCase().includes(search)
+      )
+    : all;
+  return paginate(filtered, params?.page ?? 1, params?.pageSize ?? 10);
+}
+
+export function deleteOrder(id: string): void {
+  const all = readCollection<OrderRecord>(STORAGE_KEYS.ORDERS, SEED_ORDERS);
+  writeCollection(
+    STORAGE_KEYS.ORDERS,
+    all.filter((order) => order.id !== id)
+  );
+}
+
+// ---------------- USERS ----------------
+export function getUsers(params?: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}) {
+  const all = readCollection<UserRecord>(STORAGE_KEYS.USERS, SEED_USERS);
+  const search = params?.search?.trim().toLowerCase() || "";
+  const filtered = search
+    ? all.filter(
+        (user) =>
+          user.userId.toLowerCase().includes(search) ||
+          user.email.toLowerCase().includes(search)
+      )
+    : all;
+  return paginate(filtered, params?.page ?? 1, params?.pageSize ?? 10);
+}
+
+export function deleteUser(id: string): void {
+  const all = readCollection<UserRecord>(STORAGE_KEYS.USERS, SEED_USERS);
+  writeCollection(
+    STORAGE_KEYS.USERS,
+    all.filter((user) => user.id !== id)
+  );
+}
+
 // ---------------- SERVICES ----------------
 function extractRelationId(val: { id?: string } | string | null | undefined): string | undefined {
   if (!val) return undefined;
@@ -494,11 +733,13 @@ function hydrateServices(items: StoredServiceRecord[]): ServiceRecord[] {
     SEED_SUBCATEGORIES
   );
   const towns = readCollection<TownRecord>(STORAGE_KEYS.TOWNS, SEED_TOWNS);
+  const itemsList = readCollection<ItemRecord>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
 
   const catMap = new Map(categories.map((c) => [c.id, c]));
   const badgeMap = new Map(badges.map((b) => [b.id, b]));
   const subMap = new Map(subcategories.map((s) => [s.id, s]));
   const townMap = new Map(towns.map((t) => [t.id, t]));
+  const itemMap = new Map(itemsList.map((it) => [it.id, it]));
 
   return items.map((srv) => {
     const catId = extractRelationId(srv.category);
@@ -532,14 +773,31 @@ function hydrateServices(items: StoredServiceRecord[]): ServiceRecord[] {
         : [];
     const resolvedInStock = typeof srv.inStock === "boolean" ? srv.inStock : !!srv.status;
 
+    const hydratedBoxItems: BoxChecklistItem[] = Array.isArray(srv.whatsInsideBox)
+      ? srv.whatsInsideBox.map((boxItem) => {
+          const matched = boxItem.itemId ? itemMap.get(boxItem.itemId) : undefined;
+          if (matched) {
+            return {
+              itemId: matched.id,
+              label: matched.name,
+              price: Number(matched.price ?? 0),
+              image: matched.images?.[0] || boxItem.image,
+              checked: boxItem.checked ?? true,
+            };
+          }
+          return boxItem;
+        })
+      : [];
+
     return {
       ...srv,
       productTitle: resolvedTitle,
       serviceName: resolvedTitle,
-      sellingPrice: Number(srv.sellingPrice ?? 0),
+      serviceCharge: Number(srv.serviceCharge ?? srv.sellingPrice ?? 0),
+      sellingPrice: srv.sellingPrice !== undefined ? Number(srv.sellingPrice) : undefined,
       slashedMrp: srv.slashedMrp !== undefined && srv.slashedMrp !== null ? Number(srv.slashedMrp) : null,
       productImages: resolvedImages,
-      whatsInsideBox: Array.isArray(srv.whatsInsideBox) ? srv.whatsInsideBox : [],
+      whatsInsideBox: hydratedBoxItems,
       shortDescription: srv.shortDescription || srv.seoDescription || "",
       inStock: resolvedInStock,
       status: resolvedInStock,
@@ -702,6 +960,9 @@ export function getDashboardStats() {
     STORAGE_KEYS.HIGHLIGHT_BADGES,
     SEED_HIGHLIGHT_BADGES
   );
+  const items = readCollection<ItemRecord>(STORAGE_KEYS.ITEMS, SEED_ITEMS);
+  const orders = readCollection<OrderRecord>(STORAGE_KEYS.ORDERS, SEED_ORDERS);
+  const users = readCollection<UserRecord>(STORAGE_KEYS.USERS, SEED_USERS);
   const subcategories = readCollection<SubcategoryRecord>(
     STORAGE_KEYS.SUBCATEGORIES,
     SEED_SUBCATEGORIES
@@ -720,14 +981,35 @@ export function getDashboardStats() {
     ).length,
   }));
 
+  const itemsBreakdown = items.map((item) => ({
+    name: item.name,
+    price: Number(item.offerPrice ?? item.price ?? 0),
+  }));
+
+  const ordersBreakdown = orders.map((order) => ({
+    name: order.username || order.name,
+    amount: Number(order.price ?? 0),
+  }));
+
+  const usersGrowth = users.map((user, idx) => ({
+    name: user.userId,
+    users: idx + 1,
+  }));
+
   return {
     totalServices: services.length,
     inStockCount: services.filter((srv) => srv.inStock).length,
     totalCategories: categories.length,
     totalBadges: badges.length,
+    totalItems: items.length,
+    totalOrders: orders.length,
+    totalUsers: users.length,
     totalSubcategories: subcategories.length,
     totalTowns: towns.length,
     productsByCategory,
     badgesBreakdown,
+    itemsBreakdown,
+    ordersBreakdown,
+    usersGrowth,
   };
 }

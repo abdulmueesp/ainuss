@@ -154,29 +154,17 @@ const StepOneBasic = ({ categories: propCategories }: StepOneBasicProps) => {
         <h3 className="text-lg font-semibold mb-4 text-gray-700">Pricing & Description</h3>
       </Col>
 
-      <Col md={12} xs={24}>
+      <Col span={24}>
         <Form.Item
-          name="sellingPrice"
-          label="Selling Price"
-          rules={[{ required: true, message: "Please enter selling price" }]}
+          name="serviceCharge"
+          label="Service Charge"
+          rules={[{ required: true, message: "Please enter service charge" }]}
         >
           <InputNumber
             size="large"
             min={0}
             prefix="₹"
-            placeholder="Enter selling price"
-            className="w-full"
-          />
-        </Form.Item>
-      </Col>
-
-      <Col md={12} xs={24}>
-        <Form.Item name="slashedMrp" label="Slashed MRP">
-          <InputNumber
-            size="large"
-            min={0}
-            prefix="₹"
-            placeholder="Enter slashed MRP (optional)"
+            placeholder="Enter service charge"
             className="w-full"
           />
         </Form.Item>

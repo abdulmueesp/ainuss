@@ -56,16 +56,10 @@ const ProductDetails = ({ product }: { product: ServiceRecord | null }) => {
                                 {product.productTitle}
                             </h1>
                             <div className="flex items-baseline gap-2 mt-1">
+                                <span className="text-sm text-gray-500">Service Charge:</span>
                                 <span className="text-xl font-bold text-[#007575]">
-                                    ₹{product.sellingPrice}
+                                    ₹{product.serviceCharge ?? 0}
                                 </span>
-                                {product.slashedMrp !== null &&
-                                    product.slashedMrp !== undefined &&
-                                    product.slashedMrp > 0 && (
-                                        <span className="text-sm text-gray-400 line-through">
-                                            ₹{product.slashedMrp}
-                                        </span>
-                                    )}
                             </div>
                         </div>
                         <Tag color={product.inStock ? "green" : "red"} className="m-0">
@@ -118,19 +112,33 @@ const ProductDetails = ({ product }: { product: ServiceRecord | null }) => {
                         What's Inside the Box
                     </h3>
                     {product.whatsInsideBox && product.whatsInsideBox.length > 0 ? (
-                        <ul className="space-y-1.5 text-sm text-gray-700 list-none pl-0">
+                        <ul className="space-y-2 text-sm text-gray-700 list-none pl-0">
                             {product.whatsInsideBox.map((item, idx) => (
-                                <li key={idx} className="flex items-center gap-2">
-                                    <span
-                                        className={
-                                            item.checked !== false
-                                                ? "text-green-600 font-bold"
-                                                : "text-gray-400"
-                                        }
-                                    >
-                                        {item.checked !== false ? "✓" : "○"}
-                                    </span>
-                                    <span>{item.label}</span>
+                                <li key={idx} className="flex items-center justify-between gap-2 bg-gray-50 px-2.5 py-1.5 rounded border border-gray-100">
+                                    <div className="flex items-center gap-2">
+                                        <span
+                                            className={
+                                                item.checked !== false
+                                                    ? "text-green-600 font-bold"
+                                                    : "text-gray-400"
+                                            }
+                                        >
+                                            {item.checked !== false ? "✓" : "○"}
+                                        </span>
+                                        {item.image && (
+                                            <img
+                                                src={item.image}
+                                                alt={item.label}
+                                                className="w-6 h-6 rounded object-cover border"
+                                            />
+                                        )}
+                                        <span>{item.label}</span>
+                                    </div>
+                                    {item.price !== undefined && item.price !== null && (
+                                        <span className="text-xs font-semibold text-[#007575]">
+                                            ₹{item.price}
+                                        </span>
+                                    )}
                                 </li>
                             ))}
                         </ul>
@@ -383,19 +391,12 @@ const Services = () => {
                 ),
         },
         {
-            title: "Price",
-            key: "price",
+            title: "Service Charge",
+            key: "serviceCharge",
             render: (_: any, record: ServiceRecord) => (
-                <div className="flex items-baseline gap-2">
-                    <span className="font-semibold text-[#007575]">₹{record.sellingPrice}</span>
-                    {record.slashedMrp !== null &&
-                        record.slashedMrp !== undefined &&
-                        record.slashedMrp > 0 && (
-                            <span className="text-xs text-gray-400 line-through">
-                                ₹{record.slashedMrp}
-                            </span>
-                        )}
-                </div>
+                <span className="font-semibold text-[#007575]">
+                    ₹{record.serviceCharge ?? 0}
+                </span>
             ),
         },
         {

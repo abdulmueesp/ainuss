@@ -13,6 +13,9 @@ import CreateForm from "./pages/addservice/Form";
 import Services from "./pages/services/page";
 import Announcment from "./pages/Announcment/page";
 import Badges from "./pages/Badges/badges";
+import Items from "./pages/Items/items";
+import Oders from "./pages/Oders/oders";
+import Users from "./pages/Users/users";
 
 // import { POST, LOGOUTENDPOINT } from "./components/api";
 
@@ -44,6 +47,9 @@ function App() {
         <Route path="form/:id" element={<CreateForm />} />
         <Route path="announcement" element={<Announcment />} />
         <Route path="services" element={<Services />} />
+        <Route path="items" element={<Items />} />
+        <Route path="oders" element={<Oders />} />
+        <Route path="users" element={<Users />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
