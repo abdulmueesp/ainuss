@@ -10,11 +10,11 @@ import { SlLayers } from "react-icons/sl";
 export const menuData = [
   { id: "dashboard", icon: BiCategory, label: "Dashboard", path: "/dashboard" },
   { id: "announcement", icon: BsBuildingUp, label: "Announcement bar", path: "/announcement" },
-  { id: "category", icon: BsCart2, label: "Category", path: "/category" },
+  { id: "category", icon: SlBookOpen, label: "Category", path: "/category" },
   { id: "badges", icon: BsCloudFog2, label: "Highlight Badges", path: "/badges" },
   { id: "form", icon: BiAddToQueue, label: "Create Product", path: "/form" },
   { id: "services", icon: IoIosList, label: "Products", path: "/services" },
   { id: "items", icon: SlLayers, label: "Items", path: "/items" },
-  { id: "oders", icon: SlBookOpen, label: "Oders", path: "/oders" },
+  { id: "oders", icon: BsCart2, label: "Oders", path: "/oders" },
   { id: "users", icon: FiUsers, label: "Users", path: "/users" },
 ];
