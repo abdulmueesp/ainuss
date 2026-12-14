@@ -3,14 +3,10 @@ import { Button, Form, Input, message } from 'antd';
 import { FiMail, FiLock } from 'react-icons/fi';
 // import { LOGINENDPOINT, POST } from '../components/api';
 import logo from '../assets/logoc.PNG';
+import { supabase } from '../supabaseClient';
 
 import { useDispatch } from 'react-redux';
 import { login } from '../store/features/authSlice';
-
-const FIXED_LOGIN_CREDENTIALS = {
-  email: "admin@crafty.com",
-  password: "admin123",
-};
 
 const Login: React.FC = () => {
   const dispatch = useDispatch();
@@ -28,22 +24,17 @@ const Login: React.FC = () => {
       //   throw new Error("Access token missing in response");
       // }
 
-      const email = String(values.email || "").trim().toLowerCase();
-      const password = String(values.password || "");
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: String(values.email || "").trim(),
+        password: String(values.password || ""),
+      });
+      if (error) throw error;
 
-      if (
-        email === FIXED_LOGIN_CREDENTIALS.email &&
-        password === FIXED_LOGIN_CREDENTIALS.password
-      ) {
-        const localToken = "local-fixed-access-token";
-        localStorage.setItem(
-          "crafty_admin_session",
-          JSON.stringify({ email, loggedInAt: new Date().toISOString() })
-        );
-        dispatch(login(localToken));
+      if (data.session?.access_token) {
+        dispatch(login(data.session.access_token));
         message.success("Login successful!");
       } else {
-        throw new Error("Invalid email or password");
+        throw new Error("Access token missing in response");
       }
 
     } catch (error: unknown) {
@@ -78,10 +69,6 @@ const Login: React.FC = () => {
           onFinish={onFinish}
           layout="vertical"
           requiredMark={false}
-          initialValues={{
-            email: FIXED_LOGIN_CREDENTIALS.email,
-            password: FIXED_LOGIN_CREDENTIALS.password,
-          }}
         >
           {/* Email Field */}
           <Form.Item
@@ -132,20 +119,6 @@ const Login: React.FC = () => {
             </Button>
           </Form.Item>
         </Form>
-
-        <div className="mt-6 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-gray-600">
-          <div className="font-semibold text-gray-700 mb-1">
-            Fixed Login Credentials
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Email:</span>
-            <span className="font-mono text-gray-800">{FIXED_LOGIN_CREDENTIALS.email}</span>
-          </div>
-          <div className="flex items-center justify-between mt-0.5">
-            <span>Password:</span>
-            <span className="font-mono text-gray-800">{FIXED_LOGIN_CREDENTIALS.password}</span>
-          </div>
-        </div>
       </div>
     </div>
   );

@@ -1,9 +1,11 @@
 
+import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Spin } from "antd";
 import { useSelector, useDispatch } from "react-redux";
 import type { RootState, AppDispatch } from "./store"; // ✅ type-only import
-import { logout } from "./store/features/authSlice";
-
+import { login, logout } from "./store/features/authSlice";
+import { supabase } from './supabaseClient';
 import AdminLayout from "./components/AdminLayout";
 import Category from "./pages/category/Category";
 import Login from "./pages/Login";
@@ -22,10 +24,51 @@ import Users from "./pages/Users/users";
 function App() {
   const { isAuthenticated } = useSelector((state: RootState) => state.auth);
   const dispatch = useDispatch<AppDispatch>();
+  const [authChecking, setAuthChecking] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const syncSession = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!isMounted) return;
+
+        if (data.session?.access_token) {
+          dispatch(login(data.session.access_token));
+        } else {
+          dispatch(logout());
+        }
+      } catch (error) {
+        console.error("Failed to verify auth session:", error);
+        if (isMounted) dispatch(logout());
+      } finally {
+        if (isMounted) setAuthChecking(false);
+      }
+    };
+
+    syncSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.access_token) {
+        dispatch(login(session.access_token));
+      } else {
+        dispatch(logout());
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, [dispatch]);
 
   const handleLogout = async () => {
     try {
       // await POST(LOGOUTENDPOINT, {});
+      await supabase.auth.signOut();
       localStorage.removeItem("crafty_admin_session");
     } catch (error) {
       console.error("Logout failed", error);
@@ -33,6 +76,14 @@ function App() {
       dispatch(logout());
     }
   };
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Spin size="large" />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) return <Login />;
 
@@ -46,7 +97,7 @@ function App() {
         <Route path="form" element={<CreateForm />} />
         <Route path="form/:id" element={<CreateForm />} />
         <Route path="announcement" element={<Announcment />} />
-        <Route path="services" element={<Services />} />
+        <Route path="hampers" element={<Services />} />
         <Route path="items" element={<Items />} />
         <Route path="oders" element={<Oders />} />
         <Route path="users" element={<Users />} />

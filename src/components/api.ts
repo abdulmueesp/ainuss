@@ -1,5 +1,5 @@
 // [DISABLED FOR LOCAL STORAGE MODE] All backend API code is commented out and preserved for future/reference use.
-/*
+
 import { message } from "antd";
 import { store } from "../store";
 import { login, logout } from "../store/features/authSlice";
@@ -254,5 +254,5 @@ export const uploadImage = async (
 
   return res.json();
 };
-*/
-export {};
+
+export { };

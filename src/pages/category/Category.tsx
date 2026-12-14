@@ -4,76 +4,38 @@ import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
-// import { GET, POST, PATCH, DELETE } from "../../components/api";
-import { getCategories, createCategory, updateCategory, deleteCategory } from "../../utils/localStorageDb";
-
-interface CategoryData {
-  id: string;
-  name: string;
-}
+import { getCategories, createCategory, updateCategory, deleteCategory } from "../../utils/supabaseDb";
+import type { Category as CategoryItem } from "../../types/database";
 
 const Category = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
-  const [categoryData, setCategoryData] = useState<CategoryData[]>([]);
+  const [allCategories, setAllCategories] = useState<CategoryItem[]>([]);
   const [tableLoading, setTableLoading] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<CategoryData | null>(null);
+  const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  // const CATEGORY_ENDPOINT = import.meta.env.VITE_CATEGORY_ENDPOINT;
 
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    pageSizeOptions: ["5", "10", "20", "50"],
-    showSizeChanger: true,
-  });
-
-  const fetchCategories = async (page = 1, pageSize = 10, search = "") => {
+  const fetchCategories = async () => {
     setTableLoading(true);
     try {
-      // const res = await GET(CATEGORY_ENDPOINT, { page, pageSize, search });
-      const res = getCategories({ page, pageSize, search });
-      // Assuming res.data contains the array and res.total contains the count
-      if (res?.data) {
-        setCategoryData(res.data);
-        setPagination({
-          current: page,
-          pageSize: pageSize,
-          total: res.total || res.data.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      } else if (Array.isArray(res)) {
-        setCategoryData(res);
-        setPagination({
-          ...pagination,
-          total: res.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      }
-
-    } catch (error) {
+      const data = await getCategories();
+      setAllCategories(data);
+    } catch (error: any) {
       console.error("Failed to fetch categories", error);
-      message.error("Failed to fetch categories");
+      message.error(error?.message || "Failed to fetch categories");
     } finally {
       setTableLoading(false);
     }
   };
 
   useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      fetchCategories(1, pagination.pageSize, searchTerm);
-    }, 500);
+    fetchCategories();
+  }, []);
 
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchTerm]);
-
-  const handleTableChange = (newPagination: any) => {
-    fetchCategories(newPagination.current, newPagination.pageSize, searchTerm);
-  };
+  const filteredCategories = allCategories.filter((item) =>
+    item.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
 
   const showModal = () => {
     setEditingCategory(null);
@@ -81,7 +43,7 @@ const Category = () => {
     setIsModalOpen(true);
   };
 
-  const handleEdit = (record: CategoryData) => {
+  const handleEdit = (record: CategoryItem) => {
     setEditingCategory(record);
     form.setFieldsValue({ category: record.name });
     setIsModalOpen(true);
@@ -90,10 +52,9 @@ const Category = () => {
   const handleDelete = async (id: string) => {
     try {
       setTableLoading(true);
-      // await DELETE(`${CATEGORY_ENDPOINT}/${id}`);
-      deleteCategory(id);
+      await deleteCategory(id);
       message.success("Category deleted successfully");
-      fetchCategories(pagination.current, pagination.pageSize, searchTerm);
+      await fetchCategories();
     } catch (error: any) {
       console.error("Failed to delete category", error);
       message.error(error.message || "Failed to delete category");
@@ -114,22 +75,21 @@ const Category = () => {
       setLoading(true);
 
       if (editingCategory) {
-        // await PATCH(`${CATEGORY_ENDPOINT}/${editingCategory.id}`, { name: values.category });
-        updateCategory(editingCategory.id, { name: values.category });
+        await updateCategory(editingCategory.id, { name: values.category });
         message.success("Category updated successfully!");
       } else {
-        // await POST(`${CATEGORY_ENDPOINT}`, { name: values.category });
-        createCategory({ name: values.category });
+        await createCategory({ name: values.category });
         message.success("Category created successfully!");
       }
 
       form.resetFields();
       setIsModalOpen(false);
       setEditingCategory(null);
-      fetchCategories(pagination.current, pagination.pageSize, searchTerm);
+      await fetchCategories();
 
     } catch (err: any) {
       console.error(err);
+      if (err?.errorFields) return;
       message.error(err.message || `Failed to ${editingCategory ? 'update' : 'create'} category`);
     } finally {
       setLoading(false);
@@ -149,7 +109,7 @@ const Category = () => {
       title: <span className="font-semi">Actions</span>,
       key: "actions",
       width: 200,
-      render: (_: any, record: CategoryData) => (
+      render: (_: any, record: CategoryItem) => (
         <div className="flex gap-5">
           <Button
             type="link"
@@ -203,14 +163,13 @@ const Category = () => {
 
       <Table
         columns={columns}
-        dataSource={categoryData}
+        dataSource={filteredCategories}
         loading={tableLoading}
         pagination={{
-          ...pagination,
-          pageSizeOptions: ["5", "10", "20", "50"],
+          defaultPageSize: 50,
+          pageSizeOptions: ["10", "20", "50", "100"],
           showSizeChanger: true,
         }}
-        onChange={handleTableChange}
         rowKey="id"
       />
 

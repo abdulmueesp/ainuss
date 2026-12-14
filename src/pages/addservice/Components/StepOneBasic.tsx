@@ -1,63 +1,64 @@
-import { Form, Input, InputNumber, Select, Row, Col, Switch, Divider } from "antd";
+import { Form, Input, InputNumber, Select, Row, Col, Switch, Divider, message } from "antd";
 import { useEffect, useState } from "react";
 // import { GET } from "../../../components/api";
 import {
   getCategories,
   getHighlightBadges,
-  type HighlightBadgeRecord,
-} from "../../../utils/localStorageDb";
+} from "../../../utils/supabaseDb";
+import type { Category, HighlightBadge } from "../../../types/database";
 
 const { TextArea } = Input;
 
 interface StepOneBasicProps {
-  categories?: any[];
-  subcategories?: any[];
+  categories?: Category[];
+  badges?: HighlightBadge[];
 }
 
-const StepOneBasic = ({ categories: propCategories }: StepOneBasicProps) => {
+const StepOneBasic = ({ categories: propCategories, badges: propBadges }: StepOneBasicProps) => {
   const form = Form.useFormInstance();
   const inStock = Form.useWatch("inStock", form);
-  const [categories, setCategories] = useState<any[]>(propCategories || []);
-  const [badges, setBadges] = useState<HighlightBadgeRecord[]>([]);
+  const [categories, setCategories] = useState<Category[]>(propCategories || []);
+  const [badges, setBadges] = useState<HighlightBadge[]>(propBadges || []);
   // const CATEGORY_ENDPOINT = import.meta.env.VITE_CATEGORY_ENDPOINT;
   // const SUBCATEGORY_ENDPOINT = import.meta.env.VITE_CATEGORY_SUBCATEGORY;
   // const TOWN_ENDPOINT = import.meta.env.VITE_TOWN_ENDPOINT;
 
   useEffect(() => {
-    if (!propCategories || propCategories.length === 0) {
+    if (propCategories !== undefined) {
+      setCategories(propCategories);
+    } else {
       const fetchCategories = async () => {
         try {
           // const res = await GET(CATEGORY_ENDPOINT, { pageSize: 30 });
-          const res = getCategories({ pageSize: 100 });
-          if (res?.data) {
-            setCategories(res.data);
-          } else if (Array.isArray(res)) {
-            setCategories(res);
-          }
-        } catch (error) {
+          const data = await getCategories();
+          setCategories(data);
+        } catch (error: unknown) {
           console.error("Failed to fetch categories", error);
+          const errMsg = error instanceof Error ? error.message : "Failed to fetch categories";
+          message.error(errMsg);
         }
       };
       fetchCategories();
-    } else {
-      setCategories(propCategories);
     }
 
-    const fetchBadges = async () => {
-      try {
-        // const res = await GET(SUBCATEGORY_ENDPOINT, { pageSize: 100 });
-        const res = getHighlightBadges({ pageSize: 100 });
-        if (res?.data) {
-          setBadges(res.data);
-        } else if (Array.isArray(res)) {
-          setBadges(res);
+    if (propBadges !== undefined) {
+      setBadges(propBadges);
+    } else {
+      const fetchBadges = async () => {
+        try {
+          // const res = await GET(SUBCATEGORY_ENDPOINT, { pageSize: 100 });
+          const data = await getHighlightBadges();
+          setBadges(data);
+        } catch (error: unknown) {
+          console.error("Failed to fetch highlight badges", error);
+          const errMsg =
+            error instanceof Error ? error.message : "Failed to fetch highlight badges";
+          message.error(errMsg);
         }
-      } catch (error) {
-        console.error("Failed to fetch highlight badges", error);
-      }
-    };
-    fetchBadges();
-  }, [propCategories]);
+      };
+      fetchBadges();
+    }
+  }, [propCategories, propBadges]);
 
   const categoryOptions = categories.map((cat) => ({
     label: cat.name,
@@ -67,22 +68,22 @@ const StepOneBasic = ({ categories: propCategories }: StepOneBasicProps) => {
   const badgeOptions = badges.map((badge) => ({
     label: badge.name,
     value: badge.id,
-    image: badge.image,
+    image_url: badge.image_url,
   }));
 
   return (
     <Row gutter={16}>
       <Col span={24}>
-        <h3 className="text-lg font-semibold mb-4 text-gray-700">Basic Product Details</h3>
+        <h3 className="text-lg font-semibold mb-4 text-gray-700">Basic Hamper Details</h3>
       </Col>
 
       <Col md={12} xs={24}>
         <Form.Item
           name="productTitle"
-          label="Product Title"
-          rules={[{ required: true, message: "Please enter product title" }]}
+          label="Hamper Name"
+          rules={[{ required: true, message: "Please enter hamper name" }]}
         >
-          <Input size="large" placeholder="Enter product title" />
+          <Input size="large" placeholder="Enter hamper name" />
         </Form.Item>
       </Col>
 
@@ -112,11 +113,14 @@ const StepOneBasic = ({ categories: propCategories }: StepOneBasicProps) => {
             placeholder="Select highlight badges"
             allowClear
             options={badgeOptions}
+            filterOption={(input, option) =>
+              String(option?.label ?? "").toLowerCase().includes(input.toLowerCase())
+            }
             optionRender={(option) => (
               <div className="flex items-center gap-2">
-                {option.data.image && (
+                {option.data.image_url && (
                   <img
-                    src={option.data.image}
+                    src={option.data.image_url}
                     alt={String(option.data.label)}
                     className="w-5 h-5 rounded object-cover"
                   />
@@ -176,7 +180,7 @@ const StepOneBasic = ({ categories: propCategories }: StepOneBasicProps) => {
           label="Short Description"
           rules={[{ required: true, message: "Please enter short description" }]}
         >
-          <TextArea rows={3} placeholder="Write a short description for this product" />
+          <TextArea rows={3} placeholder="Write a short description for this hamper" />
         </Form.Item>
       </Col>
     </Row>

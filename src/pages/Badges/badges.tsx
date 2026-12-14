@@ -10,15 +10,10 @@ import {
   createHighlightBadge,
   updateHighlightBadge,
   deleteHighlightBadge,
-  fileToDataUrl,
-} from "../../utils/localStorageDb";
-import { PlusOutlined, LoadingOutlined } from "@ant-design/icons";
-
-interface HighlightBadgeData {
-  id: string;
-  name: string;
-  image: string;
-}
+} from "../../utils/supabaseDb";
+import { uploadImageToCloudinary } from "../../utils/cloudinaryUpload";
+import type { HighlightBadge } from "../../types/database";
+import { PlusOutlined } from "@ant-design/icons";
 
 const DEFAULT_BADGE_PLACEHOLDER =
   "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23f3f4f6'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='10'>No Img</text></svg>";
@@ -26,67 +21,36 @@ const DEFAULT_BADGE_PLACEHOLDER =
 const Badges = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [uploadLoading, setUploadLoading] = useState(false);
   const [form] = Form.useForm();
-  const [badgeData, setBadgeData] = useState<HighlightBadgeData[]>([]);
+  const [allBadges, setAllBadges] = useState<HighlightBadge[]>([]);
   const [tableLoading, setTableLoading] = useState(false);
-  const [editingBadge, setEditingBadge] = useState<HighlightBadgeData | null>(null);
+  const [editingBadge, setEditingBadge] = useState<HighlightBadge | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
 
   // const SUBCATEGORY_ENDPOINT = import.meta.env.VITE_SUBCATEGORY_ENDPOINT;
   // const CATEGORY_ENDPOINT = import.meta.env.VITE_CATEGORY_ENDPOINT;
 
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    pageSizeOptions: ["5", "10", "20", "50"],
-    showSizeChanger: true,
-  });
-
-  const fetchBadges = async (page = 1, pageSize = 10, search = "") => {
+  const fetchBadges = async () => {
     setTableLoading(true);
     try {
       // const res = await GET(SUBCATEGORY_ENDPOINT, { page, pageSize, search });
-      const res = getHighlightBadges({ page, pageSize, search });
-      if (res?.data) {
-        setBadgeData(res.data);
-        setPagination({
-          current: page,
-          pageSize: pageSize,
-          total: res.total || res.data.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      } else if (Array.isArray(res)) {
-        setBadgeData(res);
-        setPagination({
-          ...pagination,
-          total: res.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      }
-
-    } catch (error) {
+      const data = await getHighlightBadges();
+      setAllBadges(data);
+    } catch (error: any) {
       console.error("Failed to fetch highlight badges", error);
-      message.error("Failed to fetch highlight badges");
+      message.error(error?.message || "Failed to fetch highlight badges");
     } finally {
       setTableLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBadges(pagination.current, pagination.pageSize, searchTerm);
+    fetchBadges();
   }, []);
 
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      fetchBadges(1, pagination.pageSize, searchTerm);
-    }, 500);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchTerm]);
+  const filteredBadges = allBadges.filter((item) =>
+    item.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
 
   const showModal = () => {
     setEditingBadge(null);
@@ -94,20 +58,19 @@ const Badges = () => {
     setIsModalOpen(true);
   };
 
-  const handleEdit = (record: HighlightBadgeData) => {
+  const handleEdit = (record: HighlightBadge) => {
     setEditingBadge(record);
     form.setFieldsValue({
       name: record.name,
-      image: record.image
+      image: record.image_url
         ? [
-          {
-            uid: "-1",
-            name: "badge-image",
-            status: "done",
-            url: record.image,
-            response: record.image,
-          },
-        ]
+            {
+              uid: "-1",
+              name: "badge-image",
+              status: "done",
+              url: record.image_url,
+            },
+          ]
         : [],
     });
     setIsModalOpen(true);
@@ -117,12 +80,12 @@ const Badges = () => {
     try {
       setTableLoading(true);
       // await DELETE(`${SUBCATEGORY_ENDPOINT}/${id}`);
-      deleteHighlightBadge(id);
+      await deleteHighlightBadge(id);
       message.success("Highlight badge deleted successfully");
-      fetchBadges(pagination.current, pagination.pageSize, searchTerm);
+      await fetchBadges();
     } catch (error: any) {
       console.error("Failed to delete highlight badge", error);
-      message.error(error.message || "Failed to delete highlight badge");
+      message.error(error?.message || "Failed to delete highlight badge");
     } finally {
       setTableLoading(false);
     }
@@ -134,28 +97,12 @@ const Badges = () => {
     setEditingBadge(null);
   };
 
-  const handleImageUpload = async ({ file, onSuccess, onError }: any) => {
+  const handleBeforeUpload = (file: File) => {
     if (file.size / 1024 / 1024 > 2) {
       message.error(`${file.name} must be smaller than 2MB!`);
-      onError("File too large");
-      return;
+      return Upload.LIST_IGNORE;
     }
-
-    setUploadLoading(true);
-    try {
-      // const formData = new FormData();
-      // formData.append("file", file);
-      // const response = await uploadImage(uploadEndpoint, formData);
-      const dataUrl = await fileToDataUrl(file);
-      onSuccess(dataUrl);
-      message.success(`${file.name} saved locally`);
-    } catch (error: any) {
-      console.error("Image upload error:", error);
-      message.error(`${file.name} upload failed.`);
-      onError(error);
-    } finally {
-      setUploadLoading(false);
-    }
+    return false;
   };
 
   const handleSubmit = async () => {
@@ -163,26 +110,38 @@ const Badges = () => {
       const values = await form.validateFields();
       setLoading(true);
 
-      const imageValue = values.image?.[0]?.response || values.image?.[0]?.url || "";
+      const selectedFile = values.image?.[0]?.originFileObj as File | undefined;
 
       if (editingBadge) {
+        let imageUrl = editingBadge.image_url;
+        if (selectedFile) {
+          imageUrl = await uploadImageToCloudinary(selectedFile);
+        }
+
         // await PATCH(`${SUBCATEGORY_ENDPOINT}/${editingBadge.id}`, {
         //   name: values.name,
-        //   image: imageValue,
+        //   image_url: imageUrl,
         // });
-        updateHighlightBadge(editingBadge.id, {
+        await updateHighlightBadge(editingBadge.id, {
           name: values.name,
-          image: imageValue,
+          image_url: imageUrl,
         });
         message.success("Highlight badge updated successfully!");
       } else {
+        if (!selectedFile) {
+          message.error("Please upload badge image");
+          return;
+        }
+
+        const imageUrl = await uploadImageToCloudinary(selectedFile);
+
         // await POST(`${SUBCATEGORY_ENDPOINT}`, {
         //   name: values.name,
-        //   image: imageValue,
+        //   image_url: imageUrl,
         // });
-        createHighlightBadge({
+        await createHighlightBadge({
           name: values.name,
-          image: imageValue,
+          image_url: imageUrl,
         });
         message.success("Highlight badge created successfully!");
       }
@@ -190,32 +149,29 @@ const Badges = () => {
       form.resetFields();
       setIsModalOpen(false);
       setEditingBadge(null);
-      fetchBadges(pagination.current, pagination.pageSize, searchTerm);
-
+      await fetchBadges();
     } catch (err: any) {
       console.error(err);
       if (err?.errorFields) return;
-      message.error(err.message || `Failed to ${editingBadge ? "update" : "create"} highlight badge`);
+      message.error(
+        err?.message || `Failed to ${editingBadge ? "update" : "create"} highlight badge`
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleTableChange = (newPagination: any) => {
-    fetchBadges(newPagination.current, newPagination.pageSize, searchTerm);
-  };
-
   const columns = [
     {
       title: <span className="font-semi">Image</span>,
-      dataIndex: "image",
-      key: "image",
+      dataIndex: "image_url",
+      key: "image_url",
       width: 120,
-      render: (image: string) => (
+      render: (imageUrl: string) => (
         <Image
           width={48}
           height={48}
-          src={image || DEFAULT_BADGE_PLACEHOLDER}
+          src={imageUrl || DEFAULT_BADGE_PLACEHOLDER}
           className="rounded-lg object-cover border"
         />
       ),
@@ -232,7 +188,7 @@ const Badges = () => {
       title: <span className="font-semi">Actions</span>,
       key: "actions",
       width: 200,
-      render: (_: any, record: HighlightBadgeData) => (
+      render: (_: any, record: HighlightBadge) => (
         <div className="flex gap-5">
           <Button
             type="link"
@@ -286,14 +242,13 @@ const Badges = () => {
 
       <Table
         columns={columns}
-        dataSource={badgeData}
+        dataSource={filteredBadges}
         loading={tableLoading}
         pagination={{
-          ...pagination,
-          pageSizeOptions: ["5", "10", "20", "50"],
+          defaultPageSize: 50,
+          pageSizeOptions: ["10", "20", "50", "100"],
           showSizeChanger: true,
         }}
-        onChange={handleTableChange}
         rowKey="id"
       />
 
@@ -338,12 +293,12 @@ const Badges = () => {
                 <Upload
                   listType="picture-card"
                   maxCount={1}
-                  customRequest={handleImageUpload}
+                  beforeUpload={handleBeforeUpload}
                   showUploadList={{ showPreviewIcon: true }}
                   accept="image/*"
                 >
                   <div className="flex flex-col items-center justify-center">
-                    {uploadLoading ? <LoadingOutlined /> : <PlusOutlined />}
+                    <PlusOutlined />
                     <div className="mt-2 text-xs">Upload Image</div>
                   </div>
                 </Upload>

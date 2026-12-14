@@ -1,20 +1,23 @@
-import { Button, Col, Descriptions, Form, Image, Input, InputNumber, Modal, Popconfirm, Row, Table, Upload, message } from "antd";
+import { Button, Col, Descriptions, Form, Image, Input, InputNumber, Modal, Popconfirm, Row, Select, Table, Tag, Upload, message } from "antd";
+import type { UploadFile } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { FaEye } from "react-icons/fa";
 import { IoIosSearch } from "react-icons/io";
-import { LoadingOutlined, PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined } from "@ant-design/icons";
 // import { GET, POST, PATCH, DELETE } from "../../components/api";
 import {
     getItems,
     createItem,
     updateItem,
     deleteItem,
-    fileToDataUrl,
-    type ItemRecord,
-} from "../../utils/localStorageDb";
+    getCategories,
+    getHighlightBadges,
+} from "../../utils/supabaseDb";
+import { uploadImageToCloudinary } from "../../utils/cloudinaryUpload";
+import type { Category, HighlightBadge, Item } from "../../types/database";
 
 const { TextArea } = Input;
 
@@ -24,103 +27,134 @@ const DEFAULT_ITEM_PLACEHOLDER =
 const Items = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [uploadLoading, setUploadLoading] = useState(false);
     const [form] = Form.useForm();
-    const [itemData, setItemData] = useState<ItemRecord[]>([]);
+    const [items, setItems] = useState<Item[]>([]);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
+    const [total, setTotal] = useState(0);
     const [tableLoading, setTableLoading] = useState(false);
-    const [editingItem, setEditingItem] = useState<ItemRecord | null>(null);
-    const [selectedItem, setSelectedItem] = useState<ItemRecord | null>(null);
+    const [editingItem, setEditingItem] = useState<Item | null>(null);
+    const [selectedItem, setSelectedItem] = useState<Item | null>(null);
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
+    const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [badges, setBadges] = useState<HighlightBadge[]>([]);
+    const [dropdownLoading, setDropdownLoading] = useState(false);
     // const ITEMS_ENDPOINT = import.meta.env.VITE_ITEMS_ENDPOINT;
 
-    const [pagination, setPagination] = useState({
-        current: 1,
-        pageSize: 10,
-        total: 0,
-        pageSizeOptions: ["5", "10", "20", "50"],
-        showSizeChanger: true,
-    });
+    const fetchDropdownData = async () => {
+        setDropdownLoading(true);
+        try {
+            const [catData, badgeData] = await Promise.all([
+                getCategories(),
+                getHighlightBadges(),
+            ]);
+            setCategories(catData);
+            setBadges(badgeData);
+        } catch (error: unknown) {
+            console.error("Failed to fetch dropdown data", error);
+            const errMsg =
+                error instanceof Error ? error.message : "Failed to load categories and badges";
+            message.error(errMsg);
+        } finally {
+            setDropdownLoading(false);
+        }
+    };
 
-    const fetchItems = async (page = 1, pageSize = 10, search = "") => {
+    const fetchItems = async (
+        currentPage = page,
+        currentPageSize = pageSize,
+        search = debouncedSearch,
+        categoryId = selectedCategory
+    ) => {
         setTableLoading(true);
         try {
-            // const res = await GET(ITEMS_ENDPOINT, { page, pageSize, search });
-            const res = getItems({ page, pageSize, search });
-            if (res?.data) {
-                setItemData(res.data);
-                setPagination({
-                    current: page,
-                    pageSize: pageSize,
-                    total: res.total || res.data.length,
-                    pageSizeOptions: ["5", "10", "20", "50"],
-                    showSizeChanger: true,
-                });
-            } else if (Array.isArray(res)) {
-                setItemData(res);
-                setPagination({
-                    ...pagination,
-                    total: res.length,
-                    pageSizeOptions: ["5", "10", "20", "50"],
-                    showSizeChanger: true,
-                });
-            }
-        } catch (error) {
+            // const res = await GET(ITEMS_ENDPOINT, { page: currentPage, pageSize: currentPageSize, search, categoryId });
+            const res = await getItems({
+                page: currentPage,
+                pageSize: currentPageSize,
+                search,
+                categoryId: categoryId || "",
+            });
+            setItems(res.data);
+            setTotal(res.total);
+        } catch (error: unknown) {
             console.error("Failed to fetch items", error);
-            message.error("Failed to fetch items");
+            const errMsg = error instanceof Error ? error.message : "Failed to fetch items";
+            message.error(errMsg);
         } finally {
             setTableLoading(false);
         }
     };
 
     useEffect(() => {
-        const delayDebounceFn = setTimeout(() => {
-            fetchItems(1, pagination.pageSize, searchTerm);
+        fetchDropdownData();
+    }, []);
+
+    useEffect(() => {
+        if (searchTerm === "") {
+            setDebouncedSearch("");
+            setPage(1);
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm);
+            setPage(1);
         }, 500);
 
-        return () => clearTimeout(delayDebounceFn);
+        return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    const handleTableChange = (newPagination: { current?: number; pageSize?: number }) => {
-        fetchItems(newPagination.current || 1, newPagination.pageSize || 10, searchTerm);
-    };
+    useEffect(() => {
+        fetchItems(page, pageSize, debouncedSearch, selectedCategory);
+    }, [page, pageSize, debouncedSearch, selectedCategory]);
 
     const showModal = () => {
         setEditingItem(null);
         form.resetFields();
         setIsModalOpen(true);
+        fetchDropdownData();
     };
 
-    const handleView = (record: ItemRecord) => {
+    const handleView = (record: Item) => {
         setSelectedItem(record);
         setIsViewModalOpen(true);
     };
 
-    const handleEdit = (record: ItemRecord) => {
+    const handleEdit = (record: Item) => {
         setEditingItem(record);
-        form.setFieldsValue({
-            name: record.name,
-            description: record.description,
-            price: record.price,
-            offerPrice: record.offerPrice ?? undefined,
-            images: (record.images || []).slice(0, 2).map((img, idx) => ({
+        const existingFiles: UploadFile[] = (record.images || [])
+            .slice(0, 3)
+            .map((img, idx) => ({
                 uid: `-${idx + 1}`,
                 name: `item-image-${idx + 1}`,
                 status: "done",
                 url: img,
-                response: img,
-            })),
+            }));
+
+        form.setFieldsValue({
+            name: record.name,
+            description: record.description ?? "",
+            price: record.price,
+            offerPrice: record.offer_price ?? undefined,
+            category_id: record.category_id ?? undefined,
+            highlight_badge_ids: record.highlight_badge_ids ?? [],
+            images: existingFiles,
         });
         setIsModalOpen(true);
+        fetchDropdownData();
     };
 
     const handleDelete = async (id: string) => {
         try {
             setTableLoading(true);
             // await DELETE(`${ITEMS_ENDPOINT}/${id}`);
-            deleteItem(id);
+            await deleteItem(id);
             message.success("Item deleted successfully");
-            fetchItems(pagination.current, pagination.pageSize, searchTerm);
+            await fetchItems(page, pageSize, debouncedSearch, selectedCategory);
         } catch (error: unknown) {
             console.error("Failed to delete item", error);
             const errMsg = error instanceof Error ? error.message : "Failed to delete item";
@@ -136,28 +170,12 @@ const Items = () => {
         setEditingItem(null);
     };
 
-    const handleImageUpload = async ({ file, onSuccess, onError }: any) => {
+    const handleBeforeUpload = (file: File) => {
         if (file.size / 1024 / 1024 > 2) {
             message.error(`${file.name} must be smaller than 2MB!`);
-            onError?.("File too large");
-            return;
+            return Upload.LIST_IGNORE;
         }
-
-        setUploadLoading(true);
-        try {
-            // const formData = new FormData();
-            // formData.append("file", file);
-            // const response = await uploadImage(uploadEndpoint, formData);
-            const dataUrl = await fileToDataUrl(file);
-            onSuccess?.(dataUrl);
-            message.success(`${file.name} saved locally`);
-        } catch (error: unknown) {
-            console.error("Image upload error:", error);
-            message.error(`${file.name} upload failed.`);
-            onError?.(error);
-        } finally {
-            setUploadLoading(false);
-        }
+        return false;
     };
 
     const handleSubmit = async () => {
@@ -165,56 +183,54 @@ const Items = () => {
             const values = await form.validateFields();
             setLoading(true);
 
-            const imageList: string[] = Array.isArray(values.images)
-                ? values.images
-                    .map((f: { response?: string; url?: string }) => f.response || f.url)
-                    .filter((url: string | undefined): url is string => Boolean(url))
-                    .slice(0, 2)
+            const fileList: UploadFile[] = Array.isArray(values.images)
+                ? values.images.slice(0, 3)
                 : [];
+
+            const preservedUrls: string[] = fileList
+                .filter((f) => !f.originFileObj && typeof f.url === "string")
+                .map((f) => f.url as string);
+
+            const newFiles: File[] = fileList
+                .map((f) => f.originFileObj as File | undefined)
+                .filter((file): file is File => Boolean(file));
+
+            const uploadedUrls =
+                newFiles.length > 0
+                    ? await Promise.all(newFiles.map((file) => uploadImageToCloudinary(file)))
+                    : [];
+
+            const imageList: string[] = [...preservedUrls, ...uploadedUrls].slice(0, 3);
 
             const offerPriceValue =
                 values.offerPrice !== undefined && values.offerPrice !== null
                     ? Number(values.offerPrice)
                     : null;
 
+            const itemPayload = {
+                name: values.name,
+                description: values.description,
+                price: Number(values.price ?? 0),
+                offer_price: offerPriceValue,
+                category_id: values.category_id || null,
+                highlight_badge_ids: values.highlight_badge_ids || [],
+                images: imageList,
+            };
+
             if (editingItem) {
-                // await PATCH(`${ITEMS_ENDPOINT}/${editingItem.id}`, {
-                //   name: values.name,
-                //   description: values.description,
-                //   price: Number(values.price ?? 0),
-                //   offerPrice: offerPriceValue,
-                //   images: imageList,
-                // });
-                updateItem(editingItem.id, {
-                    name: values.name,
-                    description: values.description,
-                    price: Number(values.price ?? 0),
-                    offerPrice: offerPriceValue,
-                    images: imageList,
-                });
+                // await PATCH(`${ITEMS_ENDPOINT}/${editingItem.id}`, itemPayload);
+                await updateItem(editingItem.id, itemPayload);
                 message.success("Item updated successfully!");
             } else {
-                // await POST(`${ITEMS_ENDPOINT}`, {
-                //   name: values.name,
-                //   description: values.description,
-                //   price: Number(values.price ?? 0),
-                //   offerPrice: offerPriceValue,
-                //   images: imageList,
-                // });
-                createItem({
-                    name: values.name,
-                    description: values.description,
-                    price: Number(values.price ?? 0),
-                    offerPrice: offerPriceValue,
-                    images: imageList,
-                });
+                // await POST(`${ITEMS_ENDPOINT}`, itemPayload);
+                await createItem(itemPayload);
                 message.success("Item created successfully!");
             }
 
             form.resetFields();
             setIsModalOpen(false);
             setEditingItem(null);
-            fetchItems(pagination.current, pagination.pageSize, searchTerm);
+            await fetchItems(page, pageSize, debouncedSearch, selectedCategory);
         } catch (err: unknown) {
             console.error(err);
             if (err && typeof err === "object" && "errorFields" in err) return;
@@ -233,30 +249,15 @@ const Items = () => {
             title: <span className="font-semi">Images</span>,
             dataIndex: "images",
             key: "images",
-            width: 150,
-            render: (images: string[]) =>
-                images && images.length > 0 ? (
-                    <Image.PreviewGroup>
-                        <div className="flex gap-2">
-                            {images.slice(0, 2).map((img, idx) => (
-                                <Image
-                                    key={idx}
-                                    width={48}
-                                    height={48}
-                                    src={img}
-                                    className="rounded-lg object-cover border"
-                                />
-                            ))}
-                        </div>
-                    </Image.PreviewGroup>
-                ) : (
-                    <Image
-                        width={48}
-                        height={48}
-                        src={DEFAULT_ITEM_PLACEHOLDER}
-                        className="rounded-lg object-cover border"
-                    />
-                ),
+            width: 100,
+            render: (images: string[] | undefined) => (
+                <Image
+                    width={48}
+                    height={48}
+                    src={images && images.length > 0 ? images[0] : DEFAULT_ITEM_PLACEHOLDER}
+                    className="rounded-lg object-cover border"
+                />
+            ),
         },
         {
             title: <span className="font-semi">Item Name</span>,
@@ -265,6 +266,41 @@ const Items = () => {
             render: (name: string) => (
                 <span className="font-local2 font-semibold text-gray-900">{name}</span>
             ),
+        },
+        {
+            title: <span className="font-semi">Category</span>,
+            dataIndex: "category_id",
+            key: "category_id",
+            render: (categoryId?: string | null) => {
+                const matched = categories.find((c) => c.id === categoryId);
+                return (
+                    <span className="font-local2 text-gray-700">
+                        {matched?.name || <span className="text-gray-400">N/A</span>}
+                    </span>
+                );
+            },
+        },
+        {
+            title: <span className="font-semi">Highlight Badges</span>,
+            dataIndex: "highlight_badge_ids",
+            key: "highlight_badge_ids",
+            render: (badgeIds?: string[]) => {
+                const matchedBadges = (badgeIds || [])
+                    .map((id) => badges.find((b) => b.id === id))
+                    .filter((b): b is HighlightBadge => Boolean(b));
+
+                return matchedBadges.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                        {matchedBadges.map((badge) => (
+                            <Tag key={badge.id} color="cyan" className="m-0">
+                                {badge.name}
+                            </Tag>
+                        ))}
+                    </div>
+                ) : (
+                    <span className="text-gray-400">None</span>
+                );
+            },
         },
         {
             title: <span className="font-semi">Price</span>,
@@ -277,8 +313,8 @@ const Items = () => {
         },
         {
             title: <span className="font-semi">Offer Price</span>,
-            dataIndex: "offerPrice",
-            key: "offerPrice",
+            dataIndex: "offer_price",
+            key: "offer_price",
             width: 130,
             render: (offerPrice?: number | null) =>
                 offerPrice !== undefined && offerPrice !== null ? (
@@ -291,15 +327,15 @@ const Items = () => {
             title: <span className="font-semi">Description</span>,
             dataIndex: "description",
             key: "description",
-            render: (description: string) => (
-                <span className="font-local2 text-gray-600 line-clamp-2">{description}</span>
+            render: (description?: string | null) => (
+                <span className="font-local2 text-gray-600 line-clamp-2">{description || "-"}</span>
             ),
         },
         {
             title: <span className="font-semi">Actions</span>,
             key: "actions",
             width: 200,
-            render: (_: unknown, record: ItemRecord) => (
+            render: (_: unknown, record: Item) => (
                 <div className="flex gap-4">
                     <Button
                         type="link"
@@ -334,6 +370,20 @@ const Items = () => {
         <>
             <WelcomeBanner />
             <PageHeader title="Items" backButton={true}>
+                <Select
+                    placeholder="Category"
+                    style={{ width: 160 }}
+                    options={categories.map((cat) => ({
+                        label: cat.name,
+                        value: cat.id,
+                    }))}
+                    allowClear
+                    onChange={(val) => {
+                        setSelectedCategory(val);
+                        setPage(1);
+                    }}
+                    value={selectedCategory}
+                />
                 <Input
                     placeholder="Search by Item"
                     prefix={<IoIosSearch className="text-gray-400" />}
@@ -359,14 +409,24 @@ const Items = () => {
 
             <Table
                 columns={columns}
-                dataSource={itemData}
+                dataSource={items}
                 loading={tableLoading}
                 pagination={{
-                    ...pagination,
-                    pageSizeOptions: ["5", "10", "20", "50"],
+                    current: page,
+                    pageSize: pageSize,
+                    total: total,
+                    defaultPageSize: 20,
+                    pageSizeOptions: ["20", "50", "100"],
                     showSizeChanger: true,
+                    onChange: (newPage, newPageSize) => {
+                        if (newPageSize !== pageSize) {
+                            setPage(1);
+                            setPageSize(newPageSize);
+                        } else {
+                            setPage(newPage);
+                        }
+                    },
                 }}
-                onChange={handleTableChange}
                 rowKey="id"
             />
 
@@ -393,6 +453,49 @@ const Items = () => {
                                 rules={[{ required: true, message: "Please enter item name" }]}
                             >
                                 <Input placeholder="Enter item name" size="large" />
+                            </Form.Item>
+                        </Col>
+
+                        <Col md={12} xs={24}>
+                            <Form.Item name="category_id" label="Category">
+                                <Select
+                                    allowClear
+                                    size="large"
+                                    placeholder="Select category"
+                                    loading={dropdownLoading}
+                                    showSearch
+                                    filterOption={(input, option) =>
+                                        String(option?.label ?? "")
+                                            .toLowerCase()
+                                            .includes(input.toLowerCase())
+                                    }
+                                    options={categories.map((cat) => ({
+                                        label: cat.name,
+                                        value: cat.id,
+                                    }))}
+                                />
+                            </Form.Item>
+                        </Col>
+
+                        <Col md={12} xs={24}>
+                            <Form.Item name="highlight_badge_ids" label="Highlight Badges">
+                                <Select
+                                    mode="multiple"
+                                    allowClear
+                                    size="large"
+                                    placeholder="Select highlight badges"
+                                    loading={dropdownLoading}
+                                    showSearch
+                                    filterOption={(input, option) =>
+                                        String(option?.label ?? "")
+                                            .toLowerCase()
+                                            .includes(input.toLowerCase())
+                                    }
+                                    options={badges.map((badge) => ({
+                                        label: badge.name,
+                                        value: badge.id,
+                                    }))}
+                                />
                             </Form.Item>
                         </Col>
 
@@ -442,23 +545,23 @@ const Items = () => {
                                 name="images"
                                 label="Images"
                                 valuePropName="fileList"
-                                extra="Max size: 2MB per image. Maximum 2 images only."
-                                rules={[{ required: true, message: "Please upload at least 1 image (max 2)" }]}
+                                extra="Max size: 2MB per image. Maximum 3 images only."
+                                rules={[{ required: true, message: "Please upload at least 1 image (max 3)" }]}
                                 getValueFromEvent={(e) => {
-                                    if (Array.isArray(e)) return e.slice(0, 2);
-                                    return e?.fileList?.slice(0, 2);
+                                    if (Array.isArray(e)) return e.slice(0, 3);
+                                    return e?.fileList?.slice(0, 3);
                                 }}
                             >
                                 <Upload
                                     listType="picture-card"
                                     multiple
-                                    maxCount={2}
-                                    customRequest={handleImageUpload}
+                                    maxCount={3}
+                                    beforeUpload={handleBeforeUpload}
                                     showUploadList={{ showPreviewIcon: true }}
                                     accept="image/*"
                                 >
                                     <div className="flex flex-col items-center justify-center">
-                                        {uploadLoading ? <LoadingOutlined /> : <PlusOutlined />}
+                                        <PlusOutlined />
                                         <div className="mt-2 text-xs">Upload Image</div>
                                     </div>
                                 </Upload>
@@ -483,18 +586,37 @@ const Items = () => {
                     <div className="space-y-4 py-2">
                         <Descriptions bordered column={1} size="small">
                             <Descriptions.Item label="Name">{selectedItem.name}</Descriptions.Item>
+                            <Descriptions.Item label="Category">
+                                {categories.find((c) => c.id === selectedItem.category_id)?.name || "N/A"}
+                            </Descriptions.Item>
+                            <Descriptions.Item label="Highlight Badges">
+                                {(selectedItem.highlight_badge_ids || []).length > 0 ? (
+                                    <div className="flex flex-wrap gap-1">
+                                        {(selectedItem.highlight_badge_ids || [])
+                                            .map((id) => badges.find((b) => b.id === id))
+                                            .filter((b): b is HighlightBadge => Boolean(b))
+                                            .map((badge) => (
+                                                <Tag key={badge.id} color="cyan" className="m-0">
+                                                    {badge.name}
+                                                </Tag>
+                                            ))}
+                                    </div>
+                                ) : (
+                                    "None"
+                                )}
+                            </Descriptions.Item>
                             <Descriptions.Item label="Price">
                                 <span className="font-semibold text-gray-700">₹{selectedItem.price ?? 0}</span>
                             </Descriptions.Item>
                             <Descriptions.Item label="Offer Price">
-                                {selectedItem.offerPrice !== undefined && selectedItem.offerPrice !== null ? (
-                                    <span className="font-semibold text-[#007575]">₹{selectedItem.offerPrice}</span>
+                                {selectedItem.offer_price !== undefined && selectedItem.offer_price !== null ? (
+                                    <span className="font-semibold text-[#007575]">₹{selectedItem.offer_price}</span>
                                 ) : (
                                     <span className="text-gray-400">N/A</span>
                                 )}
                             </Descriptions.Item>
                             <Descriptions.Item label="Description">
-                                {selectedItem.description}
+                                {selectedItem.description || "-"}
                             </Descriptions.Item>
                         </Descriptions>
 
@@ -503,7 +625,7 @@ const Items = () => {
                                 <div className="font-semibold text-gray-700 mb-2">Images</div>
                                 <Image.PreviewGroup>
                                     <div className="flex gap-3 flex-wrap">
-                                        {selectedItem.images.slice(0, 2).map((img, idx) => (
+                                        {selectedItem.images.slice(0, 3).map((img, idx) => (
                                             <Image
                                                 key={idx}
                                                 width={96}

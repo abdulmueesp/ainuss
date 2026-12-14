@@ -107,13 +107,16 @@ const AdminLayout = ({ onLogout }: AdminLayoutProps) => {
                   <button
                     key={item.id}
                     onClick={() => handleMenuClick(item)}
-                    className={`flex items-center w-full px-4 py-3 text-left rounded-lg transition duration-200 text-sm ${isActive ? "text-white" : "text-gray-600"
-                      }`}
-                    style={{
-                      backgroundColor: isActive
-                        ? primaryColor
-                        : "transparent",
-                    }}
+                    className={`flex items-center w-full px-4 py-3 text-left rounded-lg transition duration-200 text-sm ${
+                      isActive
+                        ? "text-white"
+                        : "text-gray-600 hover:bg-[#35D18B]/15 hover:text-[#1c9c63]"
+                    }`}
+                    style={
+                      isActive
+                        ? { backgroundColor: primaryColor }
+                        : undefined
+                    }
                   >
                     <Icon
                       className={`w-5 h-5 mr-3 ${isActive ? "text-white" : primaryColor

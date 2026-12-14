@@ -1,80 +1,63 @@
-import { Button, Col, Form, Input, Modal, Row, Table, message, Popconfirm } from "antd";
+import { Button, Col, Form, Input, Modal, Row, Table, Switch, message, Popconfirm } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
+import { IoIosSearch } from "react-icons/io";
 // import { GET, POST, PATCH, DELETE } from "../../components/api";
-import { getTowns, createTown, updateTown, deleteTown } from "../../utils/localStorageDb";
-
-interface TownData {
-    id: string;
-    name: string;
-}
+import {
+    getAnnouncements,
+    createAnnouncement,
+    updateAnnouncement,
+    deleteAnnouncement,
+} from "../../utils/supabaseDb";
+import type { Announcement } from "../../types/database";
 
 const Announcment = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [form] = Form.useForm();
-    const [townData, setTownData] = useState<TownData[]>([]);
+    const [allAnnouncements, setAllAnnouncements] = useState<Announcement[]>([]);
     const [tableLoading, setTableLoading] = useState(false);
-    const [editingTown, setEditingTown] = useState<TownData | null>(null);
+    const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+    const [searchTerm, setSearchTerm] = useState("");
     // const TOWN_ENDPOINT = import.meta.env.VITE_TOWN_ENDPOINT;
 
-    const [pagination, setPagination] = useState({
-        current: 1,
-        pageSize: 10,
-        total: 0,
-        pageSizeOptions: ["5", "10", "20", "50"],
-        showSizeChanger: true,
-    });
-
-    const fetchTowns = async (page = 1, pageSize = 10) => {
+    const fetchAnnouncements = async () => {
         setTableLoading(true);
         try {
             // const res = await GET(TOWN_ENDPOINT, { page, pageSize });
-            const res = getTowns({ page, pageSize });
-            // Assuming res.data contains the array and res.total contains the count
-            // Adjust based on actual API response structure
-            if (res?.data) {
-                setTownData(res.data);
-                setPagination({
-                    current: page,
-                    pageSize: pageSize,
-                    total: res.total || res.data.length, // Fallback if total not provided,
-                    pageSizeOptions: ["5", "10", "20", "50"],
-                    showSizeChanger: true,
-                });
-            } else if (Array.isArray(res)) {
-                setTownData(res);
-                setPagination({
-                    ...pagination,
-                    total: res.length,
-                    pageSizeOptions: ["5", "10", "20", "50"],
-                    showSizeChanger: true,
-                });
-            }
-
-        } catch (error) {
+            const data = await getAnnouncements();
+            setAllAnnouncements(data);
+        } catch (error: any) {
             console.error("Failed to fetch announcements", error);
-            message.error("Failed to fetch announcements");
+            message.error(error?.message || "Failed to fetch announcements");
         } finally {
             setTableLoading(false);
         }
     };
 
     useEffect(() => {
-        fetchTowns(pagination.current, pagination.pageSize);
+        fetchAnnouncements();
     }, []);
 
+    const filteredAnnouncements = allAnnouncements.filter((item) =>
+        item.text.toLowerCase().includes(searchTerm.trim().toLowerCase())
+    );
+
     const showModal = () => {
-        setEditingTown(null);
+        setEditingAnnouncement(null);
         form.resetFields();
+        form.setFieldsValue({ is_active: true });
         setIsModalOpen(true);
     };
 
-    const handleEdit = (record: TownData) => {
-        setEditingTown(record);
-        form.setFieldsValue({ announcement: record.name });
+    const handleEdit = (record: Announcement) => {
+        setEditingAnnouncement(record);
+        form.setFieldsValue({
+            text: record.text,
+            is_active: record.is_active ?? true,
+        });
         setIsModalOpen(true);
     };
 
@@ -82,12 +65,26 @@ const Announcment = () => {
         try {
             setTableLoading(true);
             // await DELETE(`${TOWN_ENDPOINT}/${id}`);
-            deleteTown(id);
+            await deleteAnnouncement(id);
             message.success("Announcement deleted successfully");
-            fetchTowns(pagination.current, pagination.pageSize);
+            await fetchAnnouncements();
         } catch (error: any) {
             console.error("Failed to delete announcement", error);
-            message.error(error.message || "Failed to delete announcement");
+            message.error(error?.message || "Failed to delete announcement");
+        } finally {
+            setTableLoading(false);
+        }
+    };
+
+    const handleToggleActive = async (id: string, checked: boolean) => {
+        try {
+            setTableLoading(true);
+            await updateAnnouncement(id, { is_active: checked });
+            message.success(`Announcement ${checked ? "activated" : "deactivated"} successfully`);
+            await fetchAnnouncements();
+        } catch (error: any) {
+            console.error("Failed to update announcement status", error);
+            message.error(error?.message || "Failed to update announcement status");
         } finally {
             setTableLoading(false);
         }
@@ -96,7 +93,7 @@ const Announcment = () => {
     const handleCancel = () => {
         setIsModalOpen(false);
         form.resetFields();
-        setEditingTown(null);
+        setEditingAnnouncement(null);
     };
 
     const handleSubmit = async () => {
@@ -104,47 +101,64 @@ const Announcment = () => {
             const values = await form.validateFields();
             setLoading(true);
 
-            if (editingTown) {
-                // await PATCH(`${TOWN_ENDPOINT}/${editingTown.id}`, { name: values.announcement });
-                updateTown(editingTown.id, { name: values.announcement });
+            if (editingAnnouncement) {
+                // await PATCH(`${TOWN_ENDPOINT}/${editingAnnouncement.id}`, { name: values.text });
+                await updateAnnouncement(editingAnnouncement.id, {
+                    text: values.text,
+                    is_active: values.is_active ?? true,
+                });
                 message.success("Announcement updated successfully!");
             } else {
-                // await POST(`${TOWN_ENDPOINT}`, { name: values.announcement });
-                createTown({ name: values.announcement });
+                // await POST(`${TOWN_ENDPOINT}`, { name: values.text });
+                await createAnnouncement({
+                    text: values.text,
+                    is_active: values.is_active ?? true,
+                });
                 message.success("Announcement created successfully!");
             }
 
             form.resetFields();
             setIsModalOpen(false);
-            setEditingTown(null);
-            fetchTowns(pagination.current, pagination.pageSize);
+            setEditingAnnouncement(null);
+            await fetchAnnouncements();
 
         } catch (err: any) {
             console.error(err);
-            message.error(err.message || `Failed to ${editingTown ? 'update' : 'create'} announcement`);
+            if (err?.errorFields) return;
+            message.error(err?.message || `Failed to ${editingAnnouncement ? 'update' : 'create'} announcement`);
         } finally {
             setLoading(false);
         }
     };
 
-    const handleTableChange = (newPagination: any) => {
-        fetchTowns(newPagination.current, newPagination.pageSize);
-    };
-
     const columns = [
         {
             title: <span className="font-semi">Announcement</span>,
-            dataIndex: "name",
-            key: "name",
-            render: (name: string) => (
-                <span className="font-local2 font-semibold text-gray-900">{name}</span>
+            dataIndex: "text",
+            key: "text",
+            render: (text: string) => (
+                <span className="font-local2 font-semibold text-gray-900">{text}</span>
+            ),
+        },
+        {
+            title: <span className="font-semi">Status</span>,
+            dataIndex: "is_active",
+            key: "is_active",
+            width: 140,
+            render: (isActive: boolean | undefined, record: Announcement) => (
+                <Switch
+                    checked={isActive ?? true}
+                    onChange={(checked) => handleToggleActive(record.id, checked)}
+                    checkedChildren="Active"
+                    unCheckedChildren="Inactive"
+                />
             ),
         },
         {
             title: <span className="font-semi">Actions</span>,
             key: "actions",
             width: 200,
-            render: (_: any, record: TownData) => (
+            render: (_: any, record: Announcement) => (
                 <div className="flex gap-5">
                     <Button
                         type="link"
@@ -173,6 +187,19 @@ const Announcment = () => {
         <>
             <WelcomeBanner />
             <PageHeader title="Announcement" backButton={true}>
+                <Input
+                    placeholder="Search by Announcement"
+                    prefix={<IoIosSearch className="text-gray-400" />}
+                    allowClear
+                    className="border-gray-300 focus:border-gray-300 focus:ring-0 focus:outline-none focus:shadow-none w-64"
+                    style={{
+                        backgroundColor: "#f9fafb",
+                        color: "#374151",
+                        border: "1px solid #d1d5db",
+                    }}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    value={searchTerm}
+                />
                 <Button
                     type="primary"
                     style={{ backgroundColor: "#35D18B", borderColor: "#35D18B", color: "white" }}
@@ -185,19 +212,18 @@ const Announcment = () => {
 
             <Table
                 columns={columns}
-                dataSource={townData}
+                dataSource={filteredAnnouncements}
                 loading={tableLoading}
                 pagination={{
-                    ...pagination,
-                    pageSizeOptions: ["5", "10", "20", "50"],
+                    defaultPageSize: 50,
+                    pageSizeOptions: ["10", "20", "50", "100"],
                     showSizeChanger: true,
                 }}
-                onChange={handleTableChange}
                 rowKey="id"
             />
 
             <Modal
-                title={editingTown ? "Edit Announcement" : "Create New Announcement"}
+                title={editingAnnouncement ? "Edit Announcement" : "Create New Announcement"}
                 open={isModalOpen}
                 onCancel={handleCancel}
                 onOk={handleSubmit}
@@ -210,14 +236,24 @@ const Announcment = () => {
                     style: { backgroundColor: "#35D18B", borderColor: "#35D18B", color: "white" },
                 }}
             >
-                <Form form={form} layout="vertical">
+                <Form form={form} layout="vertical" initialValues={{ is_active: true }}>
                     <Row gutter={16}>
                         <Col span={24}>
                             <Form.Item
-                                name="announcement"
+                                name="text"
+                                label="Announcement"
                                 rules={[{ required: true, message: "Please enter announcement" }]}
                             >
                                 <Input placeholder="Enter announcement" size="large" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={24}>
+                            <Form.Item
+                                name="is_active"
+                                label="Active Status"
+                                valuePropName="checked"
+                            >
+                                <Switch checkedChildren="Active" unCheckedChildren="Inactive" />
                             </Form.Item>
                         </Col>
                     </Row>

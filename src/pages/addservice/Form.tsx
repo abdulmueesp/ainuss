@@ -1,110 +1,123 @@
-import { Card, Steps, Form, Button, message } from "antd";
+import { Card, Steps, Form, Button, Spin, message } from "antd";
+import type { UploadFile } from "antd";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import StepOneBasic from "./Components/StepOneBasic";
 import StepTwoService from "./Components/StepTwoService";
 import StepTwoMedia from "./Components/StepTwoMedia";
+import StepFourSummary from "./Components/StepFourSummary";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
 // import { GET, POST, PATCH } from "../../components/api";
 import {
-  getServiceById,
-  createService,
-  updateService,
-  getItems,
-  type BoxChecklistItem,
-} from "../../utils/localStorageDb";
-// import dayjs from "dayjs";
+  getCategories,
+  getHighlightBadges,
+  getAllItems,
+  getHamperById,
+  createHamper,
+  updateHamper,
+} from "../../utils/supabaseDb";
+import { uploadImageToCloudinary } from "../../utils/cloudinaryUpload";
+import type { Category, HighlightBadge, Item } from "../../types/database";
 
-const CreateService = ({ categories, subcategories }: any) => {
+const getEffectivePrice = (item: Item): number =>
+  item.offer_price != null && item.offer_price < item.price
+    ? Number(item.offer_price)
+    : Number(item.price ?? 0);
+
+const CreateService = () => {
   const { id } = useParams();
   const [current, setCurrent] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [badges, setBadges] = useState<HighlightBadge[]>([]);
+  const [itemsList, setItemsList] = useState<Item[]>([]);
   const [form] = Form.useForm();
   const navigate = useNavigate();
   // const SERVICE_ENDPOINT = import.meta.env.VITE_SERVICE;
 
   useEffect(() => {
+    const loadMasterData = async () => {
+      try {
+        const [catData, badgeData, allItemsData] = await Promise.all([
+          getCategories(),
+          getHighlightBadges(),
+          getAllItems(),
+        ]);
+        setCategories(catData);
+        setBadges(badgeData);
+        setItemsList(allItemsData);
+      } catch (error: unknown) {
+        console.error("Failed to fetch form dependencies:", error);
+        const errMsg =
+          error instanceof Error ? error.message : "Failed to load categories, badges, or items";
+        message.error(errMsg);
+      }
+    };
+    loadMasterData();
+  }, []);
+
+  useEffect(() => {
     if (id) {
-      const fetchService = async () => {
+      const fetchHamper = async () => {
+        setInitialLoading(true);
         try {
           // const res = await GET(`${SERVICE_ENDPOINT}/${id}`);
-          const res = getServiceById(id);
+          const res = await getHamperById(id);
           if (res) {
-            // Map data to form fields
-            const formattedData = {
-              ...res,
-              productTitle: res.productTitle || res.serviceName,
-              category: res.category?.id || res.category,
-              highlightBadges:
-                res.highlightBadges?.map((b: any) =>
-                  typeof b === "string" ? b : b.id
-                ) || [],
-              serviceCharge: res.serviceCharge ?? res.sellingPrice,
-              shortDescription: res.shortDescription || "",
-              inStock: typeof res.inStock === "boolean" ? res.inStock : !!res.status,
-              whatsInsideBox:
-                res.whatsInsideBox && res.whatsInsideBox.length > 0
-                  ? res.whatsInsideBox
-                  : [{ itemId: undefined, label: "", checked: true }],
-              productImages:
-                res.productImages?.map((img: string, index: number) => ({
-                  uid: `${index}`,
-                  name: `product-image-${index + 1}`,
-                  status: "done",
-                  url: img,
-                  response: img,
-                })) || [],
-              // subcategory: res.subcategory?.id || res.subcategory,
-              // town: res.town?.id || res.town,
-              // openingTime: res.openingTime ? dayjs(res.openingTime, "HH:mm") : null,
-              // closingTime: res.closingTime ? dayjs(res.closingTime, "HH:mm") : null,
-              // logo: res.logo ? [{ uid: "-1", name: "logo", status: "done", url: res.logo, response: res.logo }] : [],
-              // galleryImages: res.galleryImages?.map((img: string, index: number) => ({
-              //   uid: `${index}`,
-              //   name: `image-${index}`,
-              //   status: "done",
-              //   url: img,
-              //   response: img,
-              // })) || [],
-            };
-            form.setFieldsValue(formattedData);
+            const existingImages: UploadFile[] = (res.images || [])
+              .slice(0, 4)
+              .map((img, index) => ({
+                uid: `-${index + 1}`,
+                name: `hamper-image-${index + 1}`,
+                status: "done",
+                url: img,
+              }));
+
+            form.setFieldsValue({
+              productTitle: res.name,
+              category: res.category_id ?? undefined,
+              highlightBadges: res.highlight_badge_ids ?? [],
+              inStock: typeof res.in_stock === "boolean" ? res.in_stock : true,
+              serviceCharge: res.service_charge,
+              shortDescription: res.short_description || "",
+              item_ids: res.item_ids ?? [],
+              productImages: existingImages,
+            });
           }
-        } catch (error) {
-          console.error("Failed to fetch product details:", error);
-          message.error("Failed to load product details");
+        } catch (error: unknown) {
+          console.error("Failed to fetch hamper details:", error);
+          const errMsg =
+            error instanceof Error ? error.message : "Failed to load hamper details";
+          message.error(errMsg);
+        } finally {
+          setInitialLoading(false);
         }
       };
-      fetchService();
+      fetchHamper();
     }
   }, [id, form]);
 
   const steps = [
-    { title: "Product Details" },
-    { title: "What's Inside the Box" },
-    { title: "Product Images" },
+    { title: "Hamper Details" },
+    { title: "Select Items" },
+    { title: "Hamper Images" },
+    { title: "Summary" },
   ];
 
   const stepFieldMap: Record<number, string[]> = {
     0: ["productTitle", "category", "serviceCharge", "shortDescription"],
-    1: [],
+    1: ["item_ids"],
     2: [],
+    3: [],
   };
 
   const next = async () => {
     try {
-      if (current === 1) {
-        const boxItems = form.getFieldValue("whatsInsideBox") || [];
-        const boxFields: Array<string | (string | number)[]> = [
-          ["whatsInsideBox"],
-          ...boxItems.map((_: any, idx: number) => ["whatsInsideBox", idx, "itemId"]),
-        ];
-        await form.validateFields(boxFields);
-      } else {
-        const fields = stepFieldMap[current] || [];
-        if (fields.length > 0) {
-          await form.validateFields(fields);
-        }
+      const fields = stepFieldMap[current] || [];
+      if (fields.length > 0) {
+        await form.validateFields(fields);
       }
       setCurrent((prev) => prev + 1);
     } catch (error) {
@@ -115,108 +128,79 @@ const CreateService = ({ categories, subcategories }: any) => {
   const prev = () => setCurrent((prev) => prev - 1);
 
   const onFinish = async (values: any) => {
-    // Helper to replace undefined with null recursively
-    const sanitizeData = (data: any): any => {
-      if (Array.isArray(data)) {
-        return data.map(item => sanitizeData(item));
-      } else if (data !== null && typeof data === 'object' && !('format' in data)) { // Check for dayjs object
-        const newObj: any = {};
-        for (const key in data) {
-          newObj[key] = sanitizeData(data[key]);
-        }
-        return newObj;
-      }
-      return data === undefined ? null : data;
-    };
-
-    const rawImages = Array.isArray(values.productImages)
-      ? values.productImages
-        .map((f: any) => f.response || f.url)
-        .filter(Boolean)
-        .slice(0, 4)
+    const selectedItemIds: string[] = Array.isArray(values.item_ids)
+      ? values.item_ids
       : [];
 
-    const availableItems = getItems({ page: 1, pageSize: 1000 }).data || [];
-    const itemMap = new Map(availableItems.map((it) => [it.id, it]));
-
-    const cleanedBoxItems = Array.isArray(values.whatsInsideBox)
-      ? values.whatsInsideBox
-          .map((item: any): BoxChecklistItem | null => {
-            const matched = item?.itemId ? itemMap.get(item.itemId) : undefined;
-            if (matched) {
-              return {
-                itemId: matched.id,
-                label: matched.name,
-                price: Number(matched.price ?? 0),
-                image: matched.images?.[0] || "",
-                checked: item.checked ?? true,
-              };
-            }
-            if (item && typeof item.label === "string" && item.label.trim() !== "") {
-              return {
-                itemId: item.itemId,
-                label: item.label.trim(),
-                price: item.price,
-                image: item.image,
-                checked: item.checked ?? true,
-              };
-            }
-            return null;
-          })
-          .filter((entry: BoxChecklistItem | null): entry is BoxChecklistItem => entry !== null)
-      : [];
-
-    if (cleanedBoxItems.length < 1) {
-      message.error("At least 1 item in What's Inside the Box is required");
+    if (selectedItemIds.length < 1) {
+      message.error("Please select at least 1 item");
       setCurrent(1);
       return;
     }
 
-    const inStockValue = values.inStock !== undefined ? !!values.inStock : true;
-
-    const formattedValues = {
-      ...sanitizeData(values),
-      productTitle: String(values.productTitle || "").trim(),
-      serviceName: String(values.productTitle || "").trim(),
-      highlightBadges: Array.isArray(values.highlightBadges) ? values.highlightBadges : [],
-      serviceCharge: Number(values.serviceCharge ?? 0),
-      shortDescription: values.shortDescription ? String(values.shortDescription).trim() : "",
-      whatsInsideBox: cleanedBoxItems,
-      productImages: rawImages,
-      inStock: inStockValue,
-      status: inStockValue,
-      verified: true,
-      is24Hour: false,
-      // is24Hour: !!values.is24Hour, // Ensure boolean (true/false) not null
-      // status: !!values.status,
-      // verified: !!values.verified,
-      // latitude: values.latitude || null,
-      // longitude: values.longitude || null,
-      // openingTime: values.openingTime ? values.openingTime.format("HH:mm") : null,
-      // closingTime: values.closingTime ? values.closingTime.format("HH:mm") : null,
-      // logo: values.logo?.[0]?.response || null,
-      // galleryImages: values.galleryImages?.map((f: any) => f.response) || [],
-    };
-
     setLoading(true);
     try {
+      const fileList: UploadFile[] = Array.isArray(values.productImages)
+        ? values.productImages.slice(0, 4)
+        : [];
+
+      const preservedUrls: string[] = fileList
+        .filter((f) => !f.originFileObj && typeof f.url === "string")
+        .map((f) => f.url as string);
+
+      const newFiles: File[] = fileList
+        .map((f) => f.originFileObj as File | undefined)
+        .filter((file): file is File => Boolean(file));
+
+      const uploadedUrls =
+        newFiles.length > 0
+          ? await Promise.all(newFiles.map((file) => uploadImageToCloudinary(file)))
+          : [];
+
+      const imageList: string[] = [...preservedUrls, ...uploadedUrls].slice(0, 4);
+
+      const itemMap = new Map(itemsList.map((it) => [it.id, it]));
+      const itemsTotal = selectedItemIds.reduce((sum, itemId) => {
+        const matched = itemMap.get(itemId);
+        return sum + (matched ? getEffectivePrice(matched) : 0);
+      }, 0);
+      const serviceChargeNum = Number(values.serviceCharge || 0);
+      const totalPrice = itemsTotal + serviceChargeNum;
+
+      const payload = {
+        name: String(values.productTitle || "").trim(),
+        category_id: values.category || null,
+        highlight_badge_ids: Array.isArray(values.highlightBadges)
+          ? values.highlightBadges
+          : [],
+        in_stock: values.inStock !== undefined ? !!values.inStock : true,
+        service_charge: serviceChargeNum,
+        items_total: itemsTotal,
+        total_price: totalPrice,
+        short_description: values.shortDescription
+          ? String(values.shortDescription).trim()
+          : "",
+        item_ids: selectedItemIds,
+        images: imageList,
+      };
+
       if (id) {
-        // await PATCH(`${SERVICE_ENDPOINT}/${id}`, formattedValues);
-        updateService(id, formattedValues);
-        message.success("Product updated successfully");
+        // await PATCH(`${SERVICE_ENDPOINT}/${id}`, payload);
+        await updateHamper(id, payload);
+        message.success("Hamper updated successfully");
       } else {
-        // await POST(SERVICE_ENDPOINT, formattedValues);
-        createService(formattedValues);
-        message.success("Product created successfully");
+        // await POST(SERVICE_ENDPOINT, payload);
+        await createHamper(payload);
+        message.success("Hamper created successfully");
       }
-      navigate("/services");
-    } catch (error: any) {
-      console.error(`Failed to ${id ? "update" : "create"} product:`, error);
-      if (error?.message) {
-        message.warning(error.message);
-      } else {
-        message.error(`Failed to ${id ? "update" : "create"} product`);
-      }
+      navigate("/hampers");
+    } catch (error: unknown) {
+      console.error(`Failed to ${id ? "update" : "create"} hamper:`, error);
+      const errMsg =
+        error instanceof Error
+          ? error.message
+          : `Failed to ${id ? "update" : "create"} hamper`;
+      message.error(errMsg);
     } finally {
       setLoading(false);
     }
@@ -225,60 +209,76 @@ const CreateService = ({ categories, subcategories }: any) => {
   return (
     <>
       <WelcomeBanner />
-      <PageHeader title={id ? "Edit Product" : "Create Product"} backButton={true} />
+      <PageHeader title={id ? "Edit hamper" : "Create hamper"} backButton={true} />
       <Card>
         <Steps current={current} items={steps} className="mb-6" />
 
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={onFinish}
-          requiredMark={false}
-          initialValues={{
-            inStock: true,
-            whatsInsideBox: [{ itemId: undefined, label: "", checked: true }],
-          }}
-        >
-          <div style={{ display: current === 0 ? 'block' : 'none' }}>
-            <StepOneBasic
-              categories={categories}
-              subcategories={subcategories}
-            />
-          </div>
+        <Spin spinning={initialLoading}>
+          <Form
+            form={form}
+            layout="vertical"
+            onFinish={onFinish}
+            requiredMark={false}
+            initialValues={{
+              inStock: true,
+              item_ids: [],
+              productImages: [],
+            }}
+          >
+            <div style={{ display: current === 0 ? "block" : "none" }}>
+              <StepOneBasic categories={categories} badges={badges} />
+            </div>
 
-          <div style={{ display: current === 1 ? 'block' : 'none' }}>
-            <StepTwoService />
-          </div>
+            <div style={{ display: current === 1 ? "block" : "none" }}>
+              <StepTwoService itemsList={itemsList} />
+            </div>
 
-          <div style={{ display: current === 2 ? 'block' : 'none' }}>
-            <StepTwoMedia />
-          </div>
+            <div style={{ display: current === 2 ? "block" : "none" }}>
+              <StepTwoMedia />
+            </div>
 
-          <div className="flex justify-end gap-2 mt-8 border-t pt-4">
-            {current > 0 && <Button onClick={prev}>Back</Button>}
+            <div style={{ display: current === 3 ? "block" : "none" }}>
+              <StepFourSummary
+                categories={categories}
+                badges={badges}
+                itemsList={itemsList}
+              />
+            </div>
 
-            {current < steps.length - 1 && (
-              <Button
-                type="primary"
-                onClick={next}
-                style={{ backgroundColor: "#35D18B", borderColor: "#35D18B", color: "white" }}
-              >
-                Next
-              </Button>
-            )}
+            <div className="flex justify-end gap-2 mt-8 border-t pt-4">
+              {current > 0 && <Button onClick={prev}>Back</Button>}
 
-            {current === steps.length - 1 && (
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={loading}
-                style={{ backgroundColor: "#35D18B", borderColor: "#35D18B", color: "white" }}
-              >
-                {id ? "Update Product" : "Submit Product"}
-              </Button>
-            )}
-          </div>
-        </Form>
+              {current < steps.length - 1 && (
+                <Button
+                  type="primary"
+                  onClick={next}
+                  style={{
+                    backgroundColor: "#35D18B",
+                    borderColor: "#35D18B",
+                    color: "white",
+                  }}
+                >
+                  Next
+                </Button>
+              )}
+
+              {current === steps.length - 1 && (
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  loading={loading}
+                  style={{
+                    backgroundColor: "#35D18B",
+                    borderColor: "#35D18B",
+                    color: "white",
+                  }}
+                >
+                  {id ? "Update Hamper" : "Submit Hamper"}
+                </Button>
+              )}
+            </div>
+          </Form>
+        </Spin>
       </Card>
     </>
   );
