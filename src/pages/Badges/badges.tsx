@@ -64,13 +64,13 @@ const Badges = () => {
       name: record.name,
       image: record.image_url
         ? [
-            {
-              uid: "-1",
-              name: "badge-image",
-              status: "done",
-              url: record.image_url,
-            },
-          ]
+          {
+            uid: "-1",
+            name: "badge-image",
+            status: "done",
+            url: record.image_url,
+          },
+        ]
         : [],
     });
     setIsModalOpen(true);
@@ -246,7 +246,7 @@ const Badges = () => {
         loading={tableLoading}
         pagination={{
           defaultPageSize: 50,
-          pageSizeOptions: ["10", "20", "50", "100"],
+          pageSizeOptions: ["50", "100"],
           showSizeChanger: true,
         }}
         rowKey="id"

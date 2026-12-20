@@ -1,10 +1,13 @@
-import { Button, Col, Form, Input, Modal, Row, Table, message, Popconfirm } from "antd";
+import { Button, Col, Form, Image, Input, Modal, Row, Table, Upload, message, Popconfirm } from "antd";
+import type { UploadFile } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
+import { PictureOutlined, PlusOutlined } from "@ant-design/icons";
 import { getCategories, createCategory, updateCategory, deleteCategory } from "../../utils/supabaseDb";
+import { uploadImageToCloudinary } from "../../utils/cloudinaryUpload";
 import type { Category as CategoryItem } from "../../types/database";
 
 const Category = () => {
@@ -21,9 +24,10 @@ const Category = () => {
     try {
       const data = await getCategories();
       setAllCategories(data);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Failed to fetch categories", error);
-      message.error(error?.message || "Failed to fetch categories");
+      const errMsg = error instanceof Error ? error.message : "Failed to fetch categories";
+      message.error(errMsg);
     } finally {
       setTableLoading(false);
     }
@@ -45,7 +49,19 @@ const Category = () => {
 
   const handleEdit = (record: CategoryItem) => {
     setEditingCategory(record);
-    form.setFieldsValue({ category: record.name });
+    form.setFieldsValue({
+      category: record.name,
+      image: record.image
+        ? [
+          {
+            uid: "-1",
+            name: "category-image",
+            status: "done",
+            url: record.image,
+          },
+        ]
+        : [],
+    });
     setIsModalOpen(true);
   };
 
@@ -55,9 +71,10 @@ const Category = () => {
       await deleteCategory(id);
       message.success("Category deleted successfully");
       await fetchCategories();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Failed to delete category", error);
-      message.error(error.message || "Failed to delete category");
+      const errMsg = error instanceof Error ? error.message : "Failed to delete category";
+      message.error(errMsg);
     } finally {
       setTableLoading(false);
     }
@@ -69,16 +86,41 @@ const Category = () => {
     setEditingCategory(null);
   };
 
+  const handleBeforeUpload = (file: File) => {
+    if (file.size / 1024 / 1024 > 2) {
+      message.error(`${file.name} must be smaller than 2MB!`);
+      return Upload.LIST_IGNORE;
+    }
+    return false;
+  };
+
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
       setLoading(true);
 
+      const imageFileList: UploadFile[] = Array.isArray(values.image) ? values.image : [];
+      const firstFile = imageFileList[0];
+      const selectedFile = firstFile?.originFileObj as File | undefined;
+
+      let imageUrl: string | null = null;
+      if (selectedFile) {
+        imageUrl = await uploadImageToCloudinary(selectedFile);
+      } else if (typeof firstFile?.url === "string" && firstFile.url) {
+        imageUrl = firstFile.url;
+      }
+
       if (editingCategory) {
-        await updateCategory(editingCategory.id, { name: values.category });
+        await updateCategory(editingCategory.id, {
+          name: values.category,
+          image: imageUrl,
+        });
         message.success("Category updated successfully!");
       } else {
-        await createCategory({ name: values.category });
+        await createCategory({
+          name: values.category,
+          image: imageUrl,
+        });
         message.success("Category created successfully!");
       }
 
@@ -86,11 +128,14 @@ const Category = () => {
       setIsModalOpen(false);
       setEditingCategory(null);
       await fetchCategories();
-
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      if (err?.errorFields) return;
-      message.error(err.message || `Failed to ${editingCategory ? 'update' : 'create'} category`);
+      if (typeof err === "object" && err !== null && "errorFields" in err) return;
+      const errMsg =
+        err instanceof Error
+          ? err.message
+          : `Failed to ${editingCategory ? "update" : "create"} category`;
+      message.error(errMsg);
     } finally {
       setLoading(false);
     }
@@ -101,15 +146,30 @@ const Category = () => {
       title: <span className="font-semi">Category Name</span>,
       dataIndex: "name",
       key: "name",
-      render: (name: string) => (
-        <span className="font-local2 font-semibold text-gray-900">{name}</span>
+      render: (name: string, record: CategoryItem) => (
+        <div className="flex items-center gap-3">
+          {record.image ? (
+            <Image
+              width={44}
+              height={44}
+              src={record.image}
+              alt={name}
+              className="rounded-lg object-cover border"
+            />
+          ) : (
+            <div className="w-11 h-11 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center text-gray-400 flex-shrink-0">
+              <PictureOutlined className="text-lg" />
+            </div>
+          )}
+          <span className="font-local2 font-semibold text-gray-900">{name}</span>
+        </div>
       ),
     },
     {
       title: <span className="font-semi">Actions</span>,
       key: "actions",
       width: 200,
-      render: (_: any, record: CategoryItem) => (
+      render: (_: unknown, record: CategoryItem) => (
         <div className="flex gap-5">
           <Button
             type="link"
@@ -167,7 +227,7 @@ const Category = () => {
         loading={tableLoading}
         pagination={{
           defaultPageSize: 50,
-          pageSizeOptions: ["10", "20", "50", "100"],
+          pageSizeOptions: ["50", "100"],
           showSizeChanger: true,
         }}
         rowKey="id"
@@ -192,9 +252,36 @@ const Category = () => {
             <Col span={24}>
               <Form.Item
                 name="category"
+                label="Category Name"
                 rules={[{ required: true, message: "Please enter category name" }]}
               >
                 <Input placeholder="Enter category name" size="large" />
+              </Form.Item>
+            </Col>
+
+            <Col span={24}>
+              <Form.Item
+                name="image"
+                label="Image (Optional)"
+                valuePropName="fileList"
+                extra="Max size: 2MB. Single optional image."
+                getValueFromEvent={(e) => {
+                  if (Array.isArray(e)) return e;
+                  return e?.fileList;
+                }}
+              >
+                <Upload
+                  listType="picture-card"
+                  maxCount={1}
+                  beforeUpload={handleBeforeUpload}
+                  showUploadList={{ showPreviewIcon: true }}
+                  accept="image/*"
+                >
+                  <div className="flex flex-col items-center justify-center">
+                    <PlusOutlined />
+                    <div className="mt-2 text-xs">Upload Image</div>
+                  </div>
+                </Upload>
               </Form.Item>
             </Col>
           </Row>

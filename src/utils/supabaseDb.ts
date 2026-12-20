@@ -15,10 +15,16 @@ export async function getCategories(): Promise<Category[]> {
   return (data as Category[]) || [];
 }
 
-export async function createCategory(payload: { name: string }): Promise<Category> {
+export async function createCategory(payload: {
+  name: string;
+  image?: string | null;
+}): Promise<Category> {
   const { data, error } = await supabase
     .from("categories")
-    .insert({ name: payload.name.trim() })
+    .insert({
+      name: payload.name.trim(),
+      image: payload.image ?? null,
+    })
     .select()
     .single();
 
@@ -31,11 +37,19 @@ export async function createCategory(payload: { name: string }): Promise<Categor
 
 export async function updateCategory(
   id: string,
-  payload: { name: string }
+  payload: { name?: string; image?: string | null }
 ): Promise<Category> {
+  const updates: { name?: string; image?: string | null } = {};
+  if (payload.name !== undefined) {
+    updates.name = payload.name.trim();
+  }
+  if (payload.image !== undefined) {
+    updates.image = payload.image ?? null;
+  }
+
   const { data, error } = await supabase
     .from("categories")
-    .update({ name: payload.name.trim() })
+    .update(updates)
     .eq("id", id)
     .select()
     .single();
