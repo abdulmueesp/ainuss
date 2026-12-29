@@ -4,6 +4,7 @@ import { FiMail, FiLock } from 'react-icons/fi';
 // import { LOGINENDPOINT, POST } from '../components/api';
 import logo from '../assets/logoc.PNG';
 import { supabase } from '../supabaseClient';
+import { isAllowedAdmin } from '../utils/isAllowedAdmin';
 
 import { useDispatch } from 'react-redux';
 import { login } from '../store/features/authSlice';
@@ -29,6 +30,12 @@ const Login: React.FC = () => {
         password: String(values.password || ""),
       });
       if (error) throw error;
+
+      if (!isAllowedAdmin(data.user?.email)) {
+        await supabase.auth.signOut();
+        message.error("Access denied. Admin accounts only.");
+        return;
+      }
 
       if (data.session?.access_token) {
         dispatch(login(data.session.access_token));

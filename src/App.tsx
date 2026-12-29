@@ -6,6 +6,7 @@ import { useSelector, useDispatch } from "react-redux";
 import type { RootState, AppDispatch } from "./store"; // ✅ type-only import
 import { login, logout } from "./store/features/authSlice";
 import { supabase } from './supabaseClient';
+import { isAllowedAdmin } from "./utils/isAllowedAdmin";
 import AdminLayout from "./components/AdminLayout";
 import Category from "./pages/category/Category";
 import Login from "./pages/Login";
@@ -34,9 +35,12 @@ function App() {
         const { data } = await supabase.auth.getSession();
         if (!isMounted) return;
 
-        if (data.session?.access_token) {
+        if (data.session?.access_token && isAllowedAdmin(data.session.user?.email)) {
           dispatch(login(data.session.access_token));
         } else {
+          if (data.session) {
+            await supabase.auth.signOut();
+          }
           dispatch(logout());
         }
       } catch (error) {
@@ -52,10 +56,16 @@ function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.access_token) {
+      if (session?.access_token && isAllowedAdmin(session.user?.email)) {
         dispatch(login(session.access_token));
       } else {
         dispatch(logout());
+        if (session) {
+          // Defer signOut outside Supabase's auth state lock callback to avoid deadlocks
+          setTimeout(() => {
+            void supabase.auth.signOut();
+          }, 0);
+        }
       }
     });
 
