@@ -1,99 +1,143 @@
-import { Button, Input, Popconfirm, Table, Tag, message } from "antd";
+import { Button, Input, Switch, Table, Tag, Tooltip, message } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
 import { IoIosSearch } from "react-icons/io";
-import { MdDeleteOutline } from "react-icons/md";
-// import { GET, DELETE } from "../../components/api";
-import {
-  getUsers,
-  deleteUser,
-  type UserRecord,
-} from "../../utils/localStorageDb";
+import { MdContentCopy } from "react-icons/md";
+// import { GET, PATCH } from "../../components/api";
+import { getProfiles, updateProfileBlockStatus } from "../../utils/supabaseDb";
+import type { Profile } from "../../types/database";
+
+const formatShortUuid = (id: string): string => {
+  if (!id || id.length <= 14) return id;
+  return `${id.slice(0, 8)}...${id.slice(-4)}`;
+};
 
 const Users = () => {
-  const [userData, setUserData] = useState<UserRecord[]>([]);
+  const [userData, setUserData] = useState<Profile[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
   const [tableLoading, setTableLoading] = useState(false);
+  const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   // const USERS_ENDPOINT = import.meta.env.VITE_USERS_ENDPOINT;
 
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    pageSizeOptions: ["5", "10", "20", "50"],
-    showSizeChanger: true,
-  });
-
-  const fetchUsers = async (page = 1, pageSize = 10, search = "") => {
+  const fetchUsers = async (
+    currentPage = page,
+    currentPageSize = pageSize,
+    search = debouncedSearch
+  ) => {
     setTableLoading(true);
     try {
-      // const res = await GET(USERS_ENDPOINT, { page, pageSize, search });
-      const res = getUsers({ page, pageSize, search });
-      if (res?.data) {
-        setUserData(res.data);
-        setPagination({
-          current: page,
-          pageSize: pageSize,
-          total: res.total || res.data.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      } else if (Array.isArray(res)) {
-        setUserData(res);
-        setPagination({
-          ...pagination,
-          total: res.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      }
-    } catch (error) {
-      console.error("Failed to fetch users", error);
-      message.error("Failed to fetch users");
-    } finally {
-      setTableLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      fetchUsers(1, pagination.pageSize, searchTerm);
-    }, 500);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchTerm]);
-
-  const handleTableChange = (newPagination: { current?: number; pageSize?: number }) => {
-    fetchUsers(newPagination.current || 1, newPagination.pageSize || 10, searchTerm);
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      setTableLoading(true);
-      // await DELETE(`${USERS_ENDPOINT}/${id}`);
-      deleteUser(id);
-      message.success("User deleted successfully");
-      fetchUsers(pagination.current, pagination.pageSize, searchTerm);
+      // const res = await GET(USERS_ENDPOINT, { page: currentPage, pageSize: currentPageSize, search });
+      const res = await getProfiles({
+        page: currentPage,
+        pageSize: currentPageSize,
+        search,
+      });
+      setUserData(res.data);
+      setTotal(res.total);
     } catch (error: unknown) {
-      console.error("Failed to delete user", error);
-      const errMsg = error instanceof Error ? error.message : "Failed to delete user";
+      console.error("Failed to fetch users", error);
+      const errMsg = error instanceof Error ? error.message : "Failed to fetch users";
       message.error(errMsg);
     } finally {
       setTableLoading(false);
     }
   };
 
+  useEffect(() => {
+    if (searchTerm === "") {
+      setDebouncedSearch("");
+      setPage(1);
+      return;
+    }
+
+    const delayDebounceFn = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+      setPage(1);
+    }, 500);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    fetchUsers(page, pageSize, debouncedSearch);
+  }, [page, pageSize, debouncedSearch]);
+
+  const handleCopyId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      message.success("User ID copied to clipboard");
+    } catch (error) {
+      console.error("Failed to copy User ID", error);
+      message.error("Failed to copy User ID");
+    }
+  };
+
+  const handleToggleBlock = async (user: Profile, nextValue: boolean) => {
+    const previousValue = user.is_blocked;
+
+    // Optimistic UI update
+    setUserData((prev) =>
+      prev.map((item) =>
+        item.id === user.id ? { ...item, is_blocked: nextValue } : item
+      )
+    );
+    setUpdatingIds((prev) => ({ ...prev, [user.id]: true }));
+
+    try {
+      // await PATCH(`${USERS_ENDPOINT}/${user.id}`, { is_blocked: nextValue });
+      await updateProfileBlockStatus(user.id, nextValue);
+      message.success(
+        nextValue
+          ? `${user.email || "User"} has been blocked`
+          : `${user.email || "User"} is now active`
+      );
+    } catch (error: unknown) {
+      console.error("Failed to update user status", error);
+      // Revert UI state on failure
+      setUserData((prev) =>
+        prev.map((item) =>
+          item.id === user.id ? { ...item, is_blocked: previousValue } : item
+        )
+      );
+      const errMsg =
+        error instanceof Error ? error.message : "Failed to update user status";
+      message.error(errMsg);
+    } finally {
+      setUpdatingIds((prev) => {
+        const next = { ...prev };
+        delete next[user.id];
+        return next;
+      });
+    }
+  };
+
   const columns = [
     {
       title: <span className="font-semi">User ID</span>,
-      dataIndex: "userId",
-      key: "userId",
-      width: 200,
-      render: (userId: string) => (
-        <Tag color="blue" className="font-mono m-0">
-          {userId}
-        </Tag>
+      dataIndex: "id",
+      key: "id",
+      width: 240,
+      render: (id: string) => (
+        <div className="flex items-center gap-1.5">
+          <Tooltip title={id}>
+            <Tag color="blue" className="font-mono m-0">
+              {formatShortUuid(id)}
+            </Tag>
+          </Tooltip>
+          <Tooltip title="Copy User ID">
+            <Button
+              type="text"
+              size="small"
+              icon={<MdContentCopy size={14} className="text-gray-500 hover:text-gray-800" />}
+              onClick={() => handleCopyId(id)}
+            />
+          </Tooltip>
+        </div>
       ),
     },
     {
@@ -101,27 +145,35 @@ const Users = () => {
       dataIndex: "email",
       key: "email",
       render: (email: string) => (
-        <span className="font-local2 font-semibold text-gray-900">{email}</span>
+        <span className="font-local2 font-semibold text-gray-900">
+          {email || "N/A"}
+        </span>
       ),
     },
     {
-      title: <span className="font-semi">Actions</span>,
-      key: "actions",
-      width: 120,
-      render: (_: unknown, record: UserRecord) => (
-        <Popconfirm
-          title="Are you sure to delete this user?"
-          onConfirm={() => handleDelete(record.id)}
-          okText="Yes"
-          cancelText="No"
-        >
-          <Button
-            type="link"
-            icon={<MdDeleteOutline size={18} color="red" />}
-            size="small"
-          />
-        </Popconfirm>
-      ),
+      title: <span className="font-semi">Status</span>,
+      dataIndex: "is_blocked",
+      key: "is_blocked",
+      width: 220,
+      render: (isBlocked: boolean, record: Profile) => {
+        const isUpdating = Boolean(updatingIds[record.id]);
+        return (
+          <div className="flex items-center gap-3">
+            <Switch
+              checked={Boolean(isBlocked)}
+              loading={isUpdating}
+              disabled={isUpdating}
+              onChange={(checked) => handleToggleBlock(record, checked)}
+              style={{
+                backgroundColor: isBlocked ? "#ef4444" : "#35D18B",
+              }}
+            />
+            <Tag color={isBlocked ? "red" : "green"} className="m-0 font-medium">
+              {isBlocked ? "Blocked" : "Active"}
+            </Tag>
+          </div>
+        );
+      },
     },
   ];
 
@@ -130,7 +182,7 @@ const Users = () => {
       <WelcomeBanner />
       <PageHeader title="Users" backButton={true}>
         <Input
-          placeholder="Search by User ID or Email"
+          placeholder="Search by Email"
           prefix={<IoIosSearch className="text-gray-400" />}
           allowClear
           className="border-gray-300 focus:border-gray-300 focus:ring-0 focus:outline-none focus:shadow-none w-64"
@@ -149,11 +201,21 @@ const Users = () => {
         dataSource={userData}
         loading={tableLoading}
         pagination={{
-          ...pagination,
-          pageSizeOptions: ["5", "10", "20", "50"],
+          current: page,
+          pageSize: pageSize,
+          total: total,
+          defaultPageSize: 20,
+          pageSizeOptions: ["20", "50", "100"],
           showSizeChanger: true,
+          onChange: (newPage, newPageSize) => {
+            if (newPageSize !== pageSize) {
+              setPage(1);
+              setPageSize(newPageSize);
+            } else {
+              setPage(newPage);
+            }
+          },
         }}
-        onChange={handleTableChange}
         rowKey="id"
       />
     </>

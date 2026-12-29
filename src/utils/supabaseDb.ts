@@ -1,5 +1,6 @@
 import { supabase } from "../supabaseClient";
-import type { Announcement, Category, Hamper, HighlightBadge, Item, PaginatedResponse } from "../types/database";
+import { getAllowedAdminEmails } from "./isAllowedAdmin";
+import type { Announcement, Category, Hamper, HighlightBadge, Item, PaginatedResponse, Profile } from "../types/database";
 
 export async function getCategories(): Promise<Category[]> {
   const { data, error } = await supabase
@@ -523,6 +524,75 @@ export async function deleteHamper(id: string): Promise<void> {
   const { error } = await supabase
     .from("hampers")
     .delete()
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function getProfiles({
+  page = 1,
+  pageSize = 20,
+  search = "",
+}: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+} = {}): Promise<PaginatedResponse<Profile>> {
+  const from = (page - 1) * pageSize;
+  const to = page * pageSize - 1;
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const currentAdminEmail = sessionData.session?.user?.email
+    ?.trim()
+    .toLowerCase();
+
+  const adminEmails = Array.from(
+    new Set(
+      [...getAllowedAdminEmails(), currentAdminEmail].filter(
+        (email): email is string => Boolean(email)
+      )
+    )
+  );
+
+  let query = supabase
+    .from("profiles")
+    .select("id, email, is_blocked", { count: "exact" });
+
+  if (adminEmails.length > 0) {
+    const quotedList = adminEmails
+      .map((email) => `"${email.replace(/"/g, '\\"')}"`)
+      .join(",");
+    query = query.not("email", "in", `(${quotedList})`);
+  }
+
+  const trimmedSearch = search.trim();
+  if (trimmedSearch) {
+    query = query.ilike("email", `%${trimmedSearch}%`);
+  }
+
+  const { data, error, count } = await query
+    .order("email", { ascending: true })
+    .range(from, to);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return {
+    data: (data as Profile[]) || [],
+    total: count || 0,
+  };
+}
+
+export async function updateProfileBlockStatus(
+  id: string,
+  isBlocked: boolean
+): Promise<void> {
+  const { error } = await supabase
+    .from("profiles")
+    .update({ is_blocked: isBlocked })
     .eq("id", id);
 
   if (error) {

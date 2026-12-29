@@ -50,3 +50,9 @@ export interface Hamper {
   images: string[];
   created_at?: string;
 }
+
+export interface Profile {
+  id: string;
+  email: string;
+  is_blocked: boolean;
+}
