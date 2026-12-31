@@ -3,7 +3,6 @@ import {
   Card,
   Empty,
   Input,
-  Pagination,
   Select,
   Skeleton,
   Table,
@@ -14,6 +13,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { FaEye } from "react-icons/fa";
 import { MdContentCopy } from "react-icons/md";
@@ -330,23 +330,7 @@ const Oders = () => {
               locale={{
                 emptyText: <Empty description="No orders match your filters" />,
               }}
-              pagination={{
-                current: page,
-                pageSize: pageSize,
-                total: total,
-                defaultPageSize: 20,
-                pageSizeOptions: ["20", "50", "100"],
-                showSizeChanger: true,
-                showTotal: (tot, range) => `${range[0]}-${range[1]} of ${tot} orders`,
-                onChange: (newPage, newPageSize) => {
-                  if (newPageSize !== pageSize) {
-                    setPage(1);
-                    setPageSize(newPageSize);
-                  } else {
-                    setPage(newPage);
-                  }
-                },
-              }}
+              pagination={false}
               rowKey="id"
             />
           </div>
@@ -416,29 +400,19 @@ const Oders = () => {
                 );
               })
             )}
-
-            {total > 0 && (
-              <div className="flex justify-center pt-2 pb-4">
-                <Pagination
-                  current={page}
-                  pageSize={pageSize}
-                  total={total}
-                  defaultPageSize={20}
-                  pageSizeOptions={["20", "50", "100"]}
-                  showSizeChanger={true}
-                  size="small"
-                  onChange={(newPage, newPageSize) => {
-                    if (newPageSize !== pageSize) {
-                      setPage(1);
-                      setPageSize(newPageSize);
-                    } else {
-                      setPage(newPage);
-                    }
-                  }}
-                />
-              </div>
-            )}
           </div>
+
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            totalCount={total}
+            label="orders"
+            pageSizeOptions={[20, 50, 100]}
+            onChange={(newPage, newPageSize) => {
+              setPage(newPage);
+              setPageSize(newPageSize);
+            }}
+          />
         </>
       )}
     </>

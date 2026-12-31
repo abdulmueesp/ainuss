@@ -1,6 +1,7 @@
 import { Button, Input, Switch, Table, Tag, Tooltip, message } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { IoIosSearch } from "react-icons/io";
 import { MdContentCopy } from "react-icons/md";
@@ -200,23 +201,19 @@ const Users = () => {
         columns={columns}
         dataSource={userData}
         loading={tableLoading}
-        pagination={{
-          current: page,
-          pageSize: pageSize,
-          total: total,
-          defaultPageSize: 20,
-          pageSizeOptions: ["20", "50", "100"],
-          showSizeChanger: true,
-          onChange: (newPage, newPageSize) => {
-            if (newPageSize !== pageSize) {
-              setPage(1);
-              setPageSize(newPageSize);
-            } else {
-              setPage(newPage);
-            }
-          },
-        }}
+        pagination={false}
         rowKey="id"
+      />
+      <TablePagination
+        page={page}
+        pageSize={pageSize}
+        totalCount={total}
+        label="users"
+        pageSizeOptions={[20, 50, 100]}
+        onChange={(newPage, newPageSize) => {
+          setPage(newPage);
+          setPageSize(newPageSize);
+        }}
       />
     </>
   );

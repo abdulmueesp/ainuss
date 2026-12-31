@@ -7,7 +7,6 @@ import {
   Image,
   Input,
   Modal,
-  Pagination,
   Row,
   Select,
   Spin,
@@ -16,6 +15,7 @@ import {
 } from "antd";
 import { useEffect, useState } from "react";
 import { IoIosSearch } from "react-icons/io";
+import TablePagination from "../../../components/TablePagination";
 // import { GET } from "../../../components/api";
 import { getCategories, getItems } from "../../../utils/supabaseDb";
 import type { Category, Item } from "../../../types/database";
@@ -306,24 +306,17 @@ const StepTwoService = ({ itemsList: propItems }: StepTwoServiceProps) => {
 
       {/* Server-side Pagination */}
       <Col span={24}>
-        <div className="mt-5 flex justify-end">
-          <Pagination
-            current={page}
-            pageSize={pageSize}
-            total={total}
-            defaultPageSize={20}
-            pageSizeOptions={["20", "50", "100"]}
-            showSizeChanger={true}
-            onChange={(newPage, newPageSize) => {
-              if (newPageSize !== pageSize) {
-                setPage(1);
-                setPageSize(newPageSize);
-              } else {
-                setPage(newPage);
-              }
-            }}
-          />
-        </div>
+        <TablePagination
+          page={page}
+          pageSize={pageSize}
+          totalCount={total}
+          label="items"
+          pageSizeOptions={[20, 50, 100]}
+          onChange={(newPage, newPageSize) => {
+            setPage(newPage);
+            setPageSize(newPageSize);
+          }}
+        />
       </Col>
 
       {/* Live Sticky Selection Footer */}

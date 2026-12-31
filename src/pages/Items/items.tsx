@@ -2,6 +2,7 @@ import { Button, Col, Descriptions, Form, Image, Input, InputNumber, Modal, Popc
 import type { UploadFile } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { FaEye } from "react-icons/fa";
@@ -12,6 +13,7 @@ import {
     getItems,
     createItem,
     updateItem,
+    updateItemStock,
     deleteItem,
     getCategories,
     getHighlightBadges,
@@ -42,6 +44,7 @@ const Items = () => {
     const [categories, setCategories] = useState<Category[]>([]);
     const [badges, setBadges] = useState<HighlightBadge[]>([]);
     const [dropdownLoading, setDropdownLoading] = useState(false);
+    const [updatingStockIds, setUpdatingStockIds] = useState<Record<string, boolean>>({});
     // const ITEMS_ENDPOINT = import.meta.env.VITE_ITEMS_ENDPOINT;
 
     const fetchDropdownData = async () => {
@@ -115,6 +118,7 @@ const Items = () => {
     const showModal = () => {
         setEditingItem(null);
         form.resetFields();
+        form.setFieldsValue({ in_stock: true });
         setIsModalOpen(true);
         fetchDropdownData();
     };
@@ -142,6 +146,7 @@ const Items = () => {
             offerPrice: record.offer_price ?? undefined,
             category_id: record.category_id ?? undefined,
             highlight_badge_ids: record.highlight_badge_ids ?? [],
+            in_stock: record.in_stock ?? true,
             images: existingFiles,
         });
         setIsModalOpen(true);
@@ -214,6 +219,7 @@ const Items = () => {
                 offer_price: offerPriceValue,
                 category_id: values.category_id || null,
                 highlight_badge_ids: values.highlight_badge_ids || [],
+                in_stock: values.in_stock ?? true,
                 images: imageList,
             };
 
@@ -241,6 +247,47 @@ const Items = () => {
             message.error(errMsg);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleStockChange = async (item: Item, nextInStock: boolean) => {
+        const previousInStock = item.in_stock ?? true;
+
+        setItems((prev) =>
+            prev.map((row) =>
+                row.id === item.id ? { ...row, in_stock: nextInStock } : row
+            )
+        );
+        setSelectedItem((prev) =>
+            prev && prev.id === item.id ? { ...prev, in_stock: nextInStock } : prev
+        );
+        setUpdatingStockIds((prev) => ({ ...prev, [item.id]: true }));
+
+        try {
+            // await PATCH(`${ITEMS_ENDPOINT}/${item.id}`, { in_stock: nextInStock });
+            await updateItemStock(item.id, nextInStock);
+            message.success(
+                `${item.name} marked as ${nextInStock ? "In Stock" : "Out of Stock"}`
+            );
+        } catch (error: unknown) {
+            console.error("Failed to update item stock status", error);
+            setItems((prev) =>
+                prev.map((row) =>
+                    row.id === item.id ? { ...row, in_stock: previousInStock } : row
+                )
+            );
+            setSelectedItem((prev) =>
+                prev && prev.id === item.id ? { ...prev, in_stock: previousInStock } : prev
+            );
+            const errMsg =
+                error instanceof Error ? error.message : "Failed to update stock status";
+            message.error(errMsg);
+        } finally {
+            setUpdatingStockIds((prev) => {
+                const next = { ...prev };
+                delete next[item.id];
+                return next;
+            });
         }
     };
 
@@ -322,6 +369,35 @@ const Items = () => {
                 ) : (
                     <span className="text-gray-400">N/A</span>
                 ),
+        },
+        {
+            title: <span className="font-semi">Stock Status</span>,
+            dataIndex: "in_stock",
+            key: "in_stock",
+            width: 150,
+            render: (inStock: boolean | undefined, record: Item) => {
+                const isInStock = inStock ?? true;
+                const isUpdating = Boolean(updatingStockIds[record.id]);
+                return (
+                    <select
+                        value={isInStock ? "true" : "false"}
+                        disabled={isUpdating}
+                        onChange={(e) =>
+                            handleStockChange(record, e.target.value === "true")
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold outline-none cursor-pointer transition-colors ${
+                            isUpdating ? "opacity-60 cursor-not-allowed" : ""
+                        } ${
+                            isInStock
+                                ? "bg-green-50 text-green-700 border-green-200 hover:border-green-300"
+                                : "bg-rose-50 text-rose-700 border-rose-200 hover:border-rose-300"
+                        }`}
+                    >
+                        <option value="true">In Stock</option>
+                        <option value="false">Out of Stock</option>
+                    </select>
+                );
+            },
         },
         {
             title: <span className="font-semi">Description</span>,
@@ -411,23 +487,19 @@ const Items = () => {
                 columns={columns}
                 dataSource={items}
                 loading={tableLoading}
-                pagination={{
-                    current: page,
-                    pageSize: pageSize,
-                    total: total,
-                    defaultPageSize: 20,
-                    pageSizeOptions: ["20", "50", "100"],
-                    showSizeChanger: true,
-                    onChange: (newPage, newPageSize) => {
-                        if (newPageSize !== pageSize) {
-                            setPage(1);
-                            setPageSize(newPageSize);
-                        } else {
-                            setPage(newPage);
-                        }
-                    },
-                }}
+                pagination={false}
                 rowKey="id"
+            />
+            <TablePagination
+                page={page}
+                pageSize={pageSize}
+                totalCount={total}
+                label="items"
+                pageSizeOptions={[20, 50, 100]}
+                onChange={(newPage, newPageSize) => {
+                    setPage(newPage);
+                    setPageSize(newPageSize);
+                }}
             />
 
             <Modal
@@ -444,7 +516,7 @@ const Items = () => {
                     style: { backgroundColor: "#35D18B", borderColor: "#35D18B", color: "white" },
                 }}
             >
-                <Form form={form} layout="vertical">
+                <Form form={form} layout="vertical" initialValues={{ in_stock: true }}>
                     <Row gutter={16}>
                         <Col span={24}>
                             <Form.Item
@@ -499,7 +571,7 @@ const Items = () => {
                             </Form.Item>
                         </Col>
 
-                        <Col md={12} xs={24}>
+                        <Col md={8} xs={24}>
                             <Form.Item
                                 name="price"
                                 label="Price"
@@ -515,7 +587,7 @@ const Items = () => {
                             </Form.Item>
                         </Col>
 
-                        <Col md={12} xs={24}>
+                        <Col md={8} xs={24}>
                             <Form.Item
                                 name="offerPrice"
                                 label="Offer Price"
@@ -526,6 +598,22 @@ const Items = () => {
                                     prefix="₹"
                                     placeholder="Enter offer price (optional)"
                                     className="w-full"
+                                />
+                            </Form.Item>
+                        </Col>
+
+                        <Col md={8} xs={24}>
+                            <Form.Item
+                                name="in_stock"
+                                label="Stock Status"
+                                initialValue={true}
+                            >
+                                <Select
+                                    size="large"
+                                    options={[
+                                        { label: "In Stock", value: true },
+                                        { label: "Out of Stock", value: false },
+                                    ]}
                                 />
                             </Form.Item>
                         </Col>
@@ -614,6 +702,11 @@ const Items = () => {
                                 ) : (
                                     <span className="text-gray-400">N/A</span>
                                 )}
+                            </Descriptions.Item>
+                            <Descriptions.Item label="Stock Status">
+                                <Tag color={(selectedItem.in_stock ?? true) ? "green" : "red"} className="m-0">
+                                    {(selectedItem.in_stock ?? true) ? "In Stock" : "Out of Stock"}
+                                </Tag>
                             </Descriptions.Item>
                             <Descriptions.Item label="Description">
                                 {selectedItem.description || "-"}

@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
@@ -578,21 +579,15 @@ const Services = () => {
                 dataSource={products}
                 rowKey="id"
                 loading={loading}
-                pagination={{
-                    current: pagination.current,
-                    pageSize: pagination.pageSize,
-                    total: pagination.total,
-                    defaultPageSize: 20,
-                    pageSizeOptions: ["20", "30", "50"],
-                    showSizeChanger: true,
-                    onChange: (page, newPageSize) => {
-                        if (newPageSize !== pagination.pageSize) {
-                            fetchProducts(1, newPageSize);
-                        } else {
-                            fetchProducts(page, newPageSize);
-                        }
-                    },
-                }}
+                pagination={false}
+            />
+            <TablePagination
+                page={pagination.current}
+                pageSize={pagination.pageSize}
+                totalCount={pagination.total}
+                label="hampers"
+                pageSizeOptions={[20, 30, 50]}
+                onChange={(newPage, newPageSize) => fetchProducts(newPage, newPageSize)}
             />
 
             <Modal

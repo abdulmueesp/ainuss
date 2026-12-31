@@ -1,6 +1,7 @@
 import { Button, Col, Form, Input, Modal, Row, Table, Switch, message, Popconfirm } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
@@ -21,6 +22,8 @@ const Announcment = () => {
     const [tableLoading, setTableLoading] = useState(false);
     const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(50);
     // const TOWN_ENDPOINT = import.meta.env.VITE_TOWN_ENDPOINT;
 
     const fetchAnnouncements = async () => {
@@ -43,6 +46,14 @@ const Announcment = () => {
 
     const filteredAnnouncements = allAnnouncements.filter((item) =>
         item.text.toLowerCase().includes(searchTerm.trim().toLowerCase())
+    );
+    const safePage = Math.max(
+        1,
+        Math.min(page, Math.ceil(filteredAnnouncements.length / pageSize) || 1)
+    );
+    const paginatedAnnouncements = filteredAnnouncements.slice(
+        (safePage - 1) * pageSize,
+        safePage * pageSize
     );
 
     const showModal = () => {
@@ -197,7 +208,10 @@ const Announcment = () => {
                         color: "#374151",
                         border: "1px solid #d1d5db",
                     }}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        setPage(1);
+                    }}
                     value={searchTerm}
                 />
                 <Button
@@ -212,14 +226,21 @@ const Announcment = () => {
 
             <Table
                 columns={columns}
-                dataSource={filteredAnnouncements}
+                dataSource={paginatedAnnouncements}
                 loading={tableLoading}
-                pagination={{
-                    defaultPageSize: 50,
-                    pageSizeOptions: ["10", "20", "50", "100"],
-                    showSizeChanger: true,
-                }}
+                pagination={false}
                 rowKey="id"
+            />
+            <TablePagination
+                page={safePage}
+                pageSize={pageSize}
+                totalCount={filteredAnnouncements.length}
+                label="announcements"
+                pageSizeOptions={[10, 20, 50, 100]}
+                onChange={(newPage, newPageSize) => {
+                    setPage(newPage);
+                    setPageSize(newPageSize);
+                }}
             />
 
             <Modal

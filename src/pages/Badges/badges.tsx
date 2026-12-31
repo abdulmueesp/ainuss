@@ -1,12 +1,14 @@
-import { Button, Col, Form, Input, Modal, Row, Table, Upload, Image, message, Popconfirm } from "antd";
+import { Button, Col, Form, Input, Modal, Row, Table, Tag, Tooltip, Upload, Image, message, Popconfirm } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
 // import { GET, POST, PATCH, DELETE } from "../../components/api";
 import {
   getHighlightBadges,
+  getHighlightBadgeUsageCounts,
   createHighlightBadge,
   updateHighlightBadge,
   deleteHighlightBadge,
@@ -23,9 +25,12 @@ const Badges = () => {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const [allBadges, setAllBadges] = useState<HighlightBadge[]>([]);
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({});
   const [tableLoading, setTableLoading] = useState(false);
   const [editingBadge, setEditingBadge] = useState<HighlightBadge | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   // const SUBCATEGORY_ENDPOINT = import.meta.env.VITE_SUBCATEGORY_ENDPOINT;
   // const CATEGORY_ENDPOINT = import.meta.env.VITE_CATEGORY_ENDPOINT;
@@ -34,8 +39,12 @@ const Badges = () => {
     setTableLoading(true);
     try {
       // const res = await GET(SUBCATEGORY_ENDPOINT, { page, pageSize, search });
-      const data = await getHighlightBadges();
+      const [data, counts] = await Promise.all([
+        getHighlightBadges(),
+        getHighlightBadgeUsageCounts().catch(() => ({})),
+      ]);
       setAllBadges(data);
+      setUsageCounts(counts);
     } catch (error: any) {
       console.error("Failed to fetch highlight badges", error);
       message.error(error?.message || "Failed to fetch highlight badges");
@@ -50,6 +59,14 @@ const Badges = () => {
 
   const filteredBadges = allBadges.filter((item) =>
     item.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
+  const safePage = Math.max(
+    1,
+    Math.min(page, Math.ceil(filteredBadges.length / pageSize) || 1)
+  );
+  const paginatedBadges = filteredBadges.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize
   );
 
   const showModal = () => {
@@ -85,7 +102,10 @@ const Badges = () => {
       await fetchBadges();
     } catch (error: any) {
       console.error("Failed to delete highlight badge", error);
-      message.error(error?.message || "Failed to delete highlight badge");
+      message.error({
+        content: error?.message || "Failed to delete highlight badge",
+        duration: 5,
+      });
     } finally {
       setTableLoading(false);
     }
@@ -185,31 +205,59 @@ const Badges = () => {
       ),
     },
     {
+      title: <span className="font-semi">Linked Products</span>,
+      key: "linked_products",
+      width: 170,
+      render: (_: any, record: HighlightBadge) => {
+        const count = usageCounts[record.id] || 0;
+        return (
+          <Tag color={count > 0 ? "blue" : "default"} className="m-0">
+            {count} {count === 1 ? "product" : "products"}
+          </Tag>
+        );
+      },
+    },
+    {
       title: <span className="font-semi">Actions</span>,
       key: "actions",
       width: 200,
-      render: (_: any, record: HighlightBadge) => (
-        <div className="flex gap-5">
-          <Button
-            type="link"
-            icon={<MdEdit size={18} color="black" />}
-            size="small"
-            onClick={() => handleEdit(record)}
-          />
-          <Popconfirm
-            title="Are you sure to delete this highlight badge?"
-            onConfirm={() => handleDelete(record.id)}
-            okText="Yes"
-            cancelText="No"
-          >
+      render: (_: any, record: HighlightBadge) => {
+        const count = usageCounts[record.id] || 0;
+        const isUsed = count > 0;
+        return (
+          <div className="flex gap-5">
             <Button
               type="link"
-              icon={<MdDeleteOutline size={18} color="red" />}
+              icon={<MdEdit size={18} color="black" />}
               size="small"
+              onClick={() => handleEdit(record)}
             />
-          </Popconfirm>
-        </div>
-      ),
+            {isUsed ? (
+              <Tooltip title={`In use by ${count} product(s)`}>
+                <Button
+                  type="link"
+                  disabled
+                  icon={<MdDeleteOutline size={18} className="text-gray-300" />}
+                  size="small"
+                />
+              </Tooltip>
+            ) : (
+              <Popconfirm
+                title="Are you sure to delete this highlight badge?"
+                onConfirm={() => handleDelete(record.id)}
+                okText="Yes"
+                cancelText="No"
+              >
+                <Button
+                  type="link"
+                  icon={<MdDeleteOutline size={18} color="red" />}
+                  size="small"
+                />
+              </Popconfirm>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -227,7 +275,10 @@ const Badges = () => {
             color: "#374151",
             border: "1px solid #d1d5db",
           }}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setPage(1);
+          }}
           value={searchTerm}
         />
         <Button
@@ -242,14 +293,21 @@ const Badges = () => {
 
       <Table
         columns={columns}
-        dataSource={filteredBadges}
+        dataSource={paginatedBadges}
         loading={tableLoading}
-        pagination={{
-          defaultPageSize: 50,
-          pageSizeOptions: ["50", "100"],
-          showSizeChanger: true,
-        }}
+        pagination={false}
         rowKey="id"
+      />
+      <TablePagination
+        page={safePage}
+        pageSize={pageSize}
+        totalCount={filteredBadges.length}
+        label="badges"
+        pageSizeOptions={[50, 100]}
+        onChange={(newPage, newPageSize) => {
+          setPage(newPage);
+          setPageSize(newPageSize);
+        }}
       />
 
       <Modal

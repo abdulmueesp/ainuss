@@ -1,12 +1,19 @@
-import { Button, Col, Form, Image, Input, Modal, Row, Table, Upload, message, Popconfirm } from "antd";
+import { Button, Col, Form, Image, Input, Modal, Row, Table, Tag, Tooltip, Upload, message, Popconfirm } from "antd";
 import type { UploadFile } from "antd";
 import { useEffect, useState } from "react";
 import PageHeader from "../../components/pageheader";
+import TablePagination from "../../components/TablePagination";
 import WelcomeBanner from "../../components/welcomebanner";
 import { MdDeleteOutline, MdEdit } from "react-icons/md";
 import { IoIosSearch } from "react-icons/io";
 import { PictureOutlined, PlusOutlined } from "@ant-design/icons";
-import { getCategories, createCategory, updateCategory, deleteCategory } from "../../utils/supabaseDb";
+import {
+  getCategories,
+  getCategoryUsageCounts,
+  createCategory,
+  updateCategory,
+  deleteCategory,
+} from "../../utils/supabaseDb";
 import { uploadImageToCloudinary } from "../../utils/cloudinaryUpload";
 import type { Category as CategoryItem } from "../../types/database";
 
@@ -15,15 +22,22 @@ const Category = () => {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const [allCategories, setAllCategories] = useState<CategoryItem[]>([]);
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({});
   const [tableLoading, setTableLoading] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
 
   const fetchCategories = async () => {
     setTableLoading(true);
     try {
-      const data = await getCategories();
+      const [data, counts] = await Promise.all([
+        getCategories(),
+        getCategoryUsageCounts().catch(() => ({})),
+      ]);
       setAllCategories(data);
+      setUsageCounts(counts);
     } catch (error: unknown) {
       console.error("Failed to fetch categories", error);
       const errMsg = error instanceof Error ? error.message : "Failed to fetch categories";
@@ -39,6 +53,14 @@ const Category = () => {
 
   const filteredCategories = allCategories.filter((item) =>
     item.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
+  );
+  const safePage = Math.max(
+    1,
+    Math.min(page, Math.ceil(filteredCategories.length / pageSize) || 1)
+  );
+  const paginatedCategories = filteredCategories.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize
   );
 
   const showModal = () => {
@@ -74,7 +96,7 @@ const Category = () => {
     } catch (error: unknown) {
       console.error("Failed to delete category", error);
       const errMsg = error instanceof Error ? error.message : "Failed to delete category";
-      message.error(errMsg);
+      message.error({ content: errMsg, duration: 5 });
     } finally {
       setTableLoading(false);
     }
@@ -166,31 +188,59 @@ const Category = () => {
       ),
     },
     {
+      title: <span className="font-semi">Linked Products</span>,
+      key: "linked_products",
+      width: 170,
+      render: (_: unknown, record: CategoryItem) => {
+        const count = usageCounts[record.id] || 0;
+        return (
+          <Tag color={count > 0 ? "blue" : "default"} className="m-0">
+            {count} {count === 1 ? "product" : "products"}
+          </Tag>
+        );
+      },
+    },
+    {
       title: <span className="font-semi">Actions</span>,
       key: "actions",
       width: 200,
-      render: (_: unknown, record: CategoryItem) => (
-        <div className="flex gap-5">
-          <Button
-            type="link"
-            icon={<MdEdit size={18} color="black" />}
-            size="small"
-            onClick={() => handleEdit(record)}
-          />
-          <Popconfirm
-            title="Are you sure to delete this category?"
-            onConfirm={() => handleDelete(record.id)}
-            okText="Yes"
-            cancelText="No"
-          >
+      render: (_: unknown, record: CategoryItem) => {
+        const count = usageCounts[record.id] || 0;
+        const isUsed = count > 0;
+        return (
+          <div className="flex gap-5">
             <Button
               type="link"
-              icon={<MdDeleteOutline size={18} color="red" />}
+              icon={<MdEdit size={18} color="black" />}
               size="small"
+              onClick={() => handleEdit(record)}
             />
-          </Popconfirm>
-        </div>
-      ),
+            {isUsed ? (
+              <Tooltip title={`In use by ${count} product(s)`}>
+                <Button
+                  type="link"
+                  disabled
+                  icon={<MdDeleteOutline size={18} className="text-gray-300" />}
+                  size="small"
+                />
+              </Tooltip>
+            ) : (
+              <Popconfirm
+                title="Are you sure to delete this category?"
+                onConfirm={() => handleDelete(record.id)}
+                okText="Yes"
+                cancelText="No"
+              >
+                <Button
+                  type="link"
+                  icon={<MdDeleteOutline size={18} color="red" />}
+                  size="small"
+                />
+              </Popconfirm>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -208,7 +258,10 @@ const Category = () => {
             color: "#374151",
             border: "1px solid #d1d5db",
           }}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setPage(1);
+          }}
           value={searchTerm}
         />
         <Button
@@ -223,14 +276,21 @@ const Category = () => {
 
       <Table
         columns={columns}
-        dataSource={filteredCategories}
+        dataSource={paginatedCategories}
         loading={tableLoading}
-        pagination={{
-          defaultPageSize: 50,
-          pageSizeOptions: ["50", "100"],
-          showSizeChanger: true,
-        }}
+        pagination={false}
         rowKey="id"
+      />
+      <TablePagination
+        page={safePage}
+        pageSize={pageSize}
+        totalCount={filteredCategories.length}
+        label="categories"
+        pageSizeOptions={[50, 100]}
+        onChange={(newPage, newPageSize) => {
+          setPage(newPage);
+          setPageSize(newPageSize);
+        }}
       />
 
       <Modal

@@ -62,7 +62,64 @@ export async function updateCategory(
   return data as Category;
 }
 
+async function countCategoryUsage(categoryId: string): Promise<number> {
+  const [itemsRes, hampersRes] = await Promise.all([
+    supabase
+      .from("items")
+      .select("id", { count: "exact", head: true })
+      .eq("category_id", categoryId),
+    supabase
+      .from("hampers")
+      .select("id", { count: "exact", head: true })
+      .eq("category_id", categoryId),
+  ]);
+
+  if (itemsRes.error) {
+    throw new Error(itemsRes.error.message);
+  }
+  if (hampersRes.error) {
+    throw new Error(hampersRes.error.message);
+  }
+
+  return (itemsRes.count || 0) + (hampersRes.count || 0);
+}
+
+export async function getCategoryUsageCounts(): Promise<Record<string, number>> {
+  const [itemsRes, hampersRes] = await Promise.all([
+    supabase.from("items").select("category_id").not("category_id", "is", null),
+    supabase.from("hampers").select("category_id").not("category_id", "is", null),
+  ]);
+
+  if (itemsRes.error) {
+    throw new Error(itemsRes.error.message);
+  }
+  if (hampersRes.error) {
+    throw new Error(hampersRes.error.message);
+  }
+
+  const counts: Record<string, number> = {};
+  const rows = [
+    ...((itemsRes.data as Array<{ category_id: string | null }>) || []),
+    ...((hampersRes.data as Array<{ category_id: string | null }>) || []),
+  ];
+
+  rows.forEach((row) => {
+    if (row.category_id) {
+      counts[row.category_id] = (counts[row.category_id] || 0) + 1;
+    }
+  });
+
+  return counts;
+}
+
 export async function deleteCategory(id: string): Promise<void> {
+  const count = await countCategoryUsage(id);
+  if (count > 0) {
+    throw new Error(
+      `Cannot delete this category because it is currently used by ${count} product(s). Please reassign or remove those products first.`
+    );
+  }
+
   const { error } = await supabase
     .from("categories")
     .delete()
@@ -204,7 +261,68 @@ export async function updateHighlightBadge(
   return data as HighlightBadge;
 }
 
+async function countHighlightBadgeUsage(badgeId: string): Promise<number> {
+  const [itemsRes, hampersRes] = await Promise.all([
+    supabase
+      .from("items")
+      .select("id", { count: "exact", head: true })
+      .contains("highlight_badge_ids", [badgeId]),
+    supabase
+      .from("hampers")
+      .select("id", { count: "exact", head: true })
+      .contains("highlight_badge_ids", [badgeId]),
+  ]);
+
+  if (itemsRes.error) {
+    throw new Error(itemsRes.error.message);
+  }
+  if (hampersRes.error) {
+    throw new Error(hampersRes.error.message);
+  }
+
+  return (itemsRes.count || 0) + (hampersRes.count || 0);
+}
+
+export async function getHighlightBadgeUsageCounts(): Promise<Record<string, number>> {
+  const [itemsRes, hampersRes] = await Promise.all([
+    supabase.from("items").select("highlight_badge_ids"),
+    supabase.from("hampers").select("highlight_badge_ids"),
+  ]);
+
+  if (itemsRes.error) {
+    throw new Error(itemsRes.error.message);
+  }
+  if (hampersRes.error) {
+    throw new Error(hampersRes.error.message);
+  }
+
+  const counts: Record<string, number> = {};
+  const rows = [
+    ...((itemsRes.data as Array<{ highlight_badge_ids?: string[] | null }>) || []),
+    ...((hampersRes.data as Array<{ highlight_badge_ids?: string[] | null }>) || []),
+  ];
+
+  rows.forEach((row) => {
+    if (Array.isArray(row.highlight_badge_ids)) {
+      row.highlight_badge_ids.forEach((badgeId) => {
+        if (badgeId) {
+          counts[badgeId] = (counts[badgeId] || 0) + 1;
+        }
+      });
+    }
+  });
+
+  return counts;
+}
+
 export async function deleteHighlightBadge(id: string): Promise<void> {
+  const count = await countHighlightBadgeUsage(id);
+  if (count > 0) {
+    throw new Error(
+      `Cannot delete this badge because it is currently used by ${count} product(s). Please remove it from those products first.`
+    );
+  }
+
   const { error } = await supabase
     .from("highlight_badges")
     .delete()
@@ -264,6 +382,7 @@ export async function createItem(payload: {
   category_id?: string | null;
   highlight_badge_ids?: string[];
   images?: string[];
+  in_stock?: boolean;
 }): Promise<Item> {
   const { data, error } = await supabase
     .from("items")
@@ -278,6 +397,7 @@ export async function createItem(payload: {
       category_id: payload.category_id || null,
       highlight_badge_ids: payload.highlight_badge_ids || [],
       images: (payload.images || []).slice(0, 3),
+      in_stock: payload.in_stock ?? true,
     })
     .select()
     .single();
@@ -299,6 +419,7 @@ export async function updateItem(
     category_id?: string | null;
     highlight_badge_ids?: string[];
     images?: string[];
+    in_stock?: boolean;
   }
 ): Promise<Item> {
   const updates: {
@@ -309,6 +430,7 @@ export async function updateItem(
     category_id?: string | null;
     highlight_badge_ids?: string[];
     images?: string[];
+    in_stock?: boolean;
   } = {};
 
   if (payload.name !== undefined) updates.name = payload.name.trim();
@@ -329,6 +451,9 @@ export async function updateItem(
   if (payload.images !== undefined) {
     updates.images = payload.images.slice(0, 3);
   }
+  if (payload.in_stock !== undefined) {
+    updates.in_stock = Boolean(payload.in_stock);
+  }
 
   const { data, error } = await supabase
     .from("items")
@@ -342,6 +467,20 @@ export async function updateItem(
   }
 
   return data as Item;
+}
+
+export async function updateItemStock(
+  id: string,
+  inStock: boolean
+): Promise<void> {
+  const { error } = await supabase
+    .from("items")
+    .update({ in_stock: inStock })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export async function deleteItem(id: string): Promise<void> {
