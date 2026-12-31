@@ -56,3 +56,56 @@ export interface Profile {
   email: string;
   is_blocked: boolean;
 }
+
+export interface OrderCustomItem {
+  id?: string;
+  image?: string | null;
+  name?: string;
+  title?: string;
+  quantity?: number;
+  price?: number;
+}
+
+export interface OrderItem {
+  id?: string;
+  image?: string | null;
+  name?: string;
+  title?: string;
+  quantity?: number;
+  price?: number;
+  type?: string;
+  customItems?: OrderCustomItem[];
+  [key: string]: unknown;
+}
+
+export interface Order {
+  id: string;
+  created_at?: string;
+  order_ref?: string | null;
+  customer_email?: string | null;
+  sender_name?: string | null;
+  relationship?: string | null;
+  receiver_name?: string | null;
+  receiver_phone?: string | null;
+  expected_delivery?: string | null;
+  formatted_address?: string | null;
+  house_no?: string | null;
+  landmark?: string | null;
+  town_city?: string | null;
+  postal_name?: string | null;
+  district?: string | null;
+  pincode?: string | null;
+  phone1?: string | null;
+  phone2?: string | null;
+  location_link?: string | null;
+  gift_note?: string | null;
+  items?: OrderItem[] | string | null;
+  subtotal?: number | null;
+  service_charge?: number | null;
+  total_amount?: number | null;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
+  order_status?: string | null;
+}

@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient";
 import { getAllowedAdminEmails } from "./isAllowedAdmin";
-import type { Announcement, Category, Hamper, HighlightBadge, Item, PaginatedResponse, Profile } from "../types/database";
+import type { Announcement, Category, Hamper, HighlightBadge, Item, Order, PaginatedResponse, Profile } from "../types/database";
 
 export async function getCategories(): Promise<Category[]> {
   const { data, error } = await supabase
@@ -593,6 +593,86 @@ export async function updateProfileBlockStatus(
   const { error } = await supabase
     .from("profiles")
     .update({ is_blocked: isBlocked })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function getOrders({
+  page = 1,
+  pageSize = 20,
+  startDate = "",
+  endDate = "",
+  paymentStatus = "",
+  orderStatus = "",
+}: {
+  page?: number;
+  pageSize?: number;
+  startDate?: string;
+  endDate?: string;
+  paymentStatus?: string;
+  orderStatus?: string;
+} = {}): Promise<PaginatedResponse<Order>> {
+  const from = (page - 1) * pageSize;
+  const to = page * pageSize - 1;
+
+  let query = supabase
+    .from("orders")
+    .select("*", { count: "exact" });
+
+  if (startDate) {
+    query = query.gte("expected_delivery", startDate);
+  }
+
+  if (endDate) {
+    query = query.lte("expected_delivery", endDate);
+  }
+
+  if (paymentStatus && paymentStatus !== "all") {
+    query = query.ilike("payment_status", paymentStatus);
+  }
+
+  if (orderStatus && orderStatus !== "all") {
+    query = query.ilike("order_status", orderStatus);
+  }
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return {
+    data: (data as Order[]) || [],
+    total: count || 0,
+  };
+}
+
+export async function getOrderById(id: string): Promise<Order> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data as Order;
+}
+
+export async function updateOrderStatus(
+  id: string,
+  orderStatus: string
+): Promise<void> {
+  const { error } = await supabase
+    .from("orders")
+    .update({ order_status: orderStatus })
     .eq("id", id);
 
   if (error) {

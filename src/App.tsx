@@ -18,6 +18,7 @@ import Announcment from "./pages/Announcment/page";
 import Badges from "./pages/Badges/badges";
 import Items from "./pages/Items/items";
 import Oders from "./pages/Oders/oders";
+import OrderDetails from "./pages/Oders/OrderDetails";
 import Users from "./pages/Users/users";
 
 // import { POST, LOGOUTENDPOINT } from "./components/api";
@@ -110,6 +111,8 @@ function App() {
         <Route path="hampers" element={<Services />} />
         <Route path="items" element={<Items />} />
         <Route path="oders" element={<Oders />} />
+        <Route path="orders" element={<Oders />} />
+        <Route path="orders/:id" element={<OrderDetails />} />
         <Route path="users" element={<Users />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

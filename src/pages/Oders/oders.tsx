@@ -1,188 +1,253 @@
-import { Button, Descriptions, Image, Input, Modal, Popconfirm, Table, Tag, message } from "antd";
+import {
+  Button,
+  Card,
+  Empty,
+  Input,
+  Pagination,
+  Select,
+  Skeleton,
+  Table,
+  Tag,
+  Tooltip,
+  message,
+} from "antd";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import PageHeader from "../../components/pageheader";
 import WelcomeBanner from "../../components/welcomebanner";
-import { IoIosSearch } from "react-icons/io";
 import { FaEye } from "react-icons/fa";
-import { MdDeleteOutline } from "react-icons/md";
-// import { GET, DELETE } from "../../components/api";
+import { MdContentCopy } from "react-icons/md";
+// import { GET, PATCH } from "../../components/api";
+import { getOrders, updateOrderStatus } from "../../utils/supabaseDb";
+import type { Order } from "../../types/database";
 import {
-  getOrders,
-  deleteOrder,
-  type OrderRecord,
-} from "../../utils/localStorageDb";
-
-const DEFAULT_ORDER_PLACEHOLDER =
-  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23f3f4f6'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='10'>No Img</text></svg>";
+  DEFAULT_ORDER_PLACEHOLDER,
+  ORDER_STATUS_FILTER_OPTIONS,
+  ORDER_STATUS_OPTIONS,
+  PAYMENT_STATUS_FILTER_OPTIONS,
+  formatINR,
+  getItemTitle,
+  getPaymentStatusColor,
+  normalizeOrderStatus,
+  parseOrderItems,
+} from "./orderHelpers";
 
 const Oders = () => {
-  const [orderData, setOrderData] = useState<OrderRecord[]>([]);
+  const navigate = useNavigate();
+  const [orderData, setOrderData] = useState<Order[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
   const [tableLoading, setTableLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({});
+
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<string>("all");
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>("all");
   // const ORDERS_ENDPOINT = import.meta.env.VITE_ORDERS_ENDPOINT;
 
-  const [pagination, setPagination] = useState({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    pageSizeOptions: ["5", "10", "20", "50"],
-    showSizeChanger: true,
-  });
-
-  const fetchOrders = async (page = 1, pageSize = 10, search = "") => {
+  const fetchOrders = async (
+    currentPage = page,
+    currentPageSize = pageSize,
+    fromDate = startDate,
+    toDate = endDate,
+    paymentStatus = paymentStatusFilter,
+    orderStatus = orderStatusFilter
+  ) => {
     setTableLoading(true);
     try {
-      // const res = await GET(ORDERS_ENDPOINT, { page, pageSize, search });
-      const res = getOrders({ page, pageSize, search });
-      if (res?.data) {
-        setOrderData(res.data);
-        setPagination({
-          current: page,
-          pageSize: pageSize,
-          total: res.total || res.data.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      } else if (Array.isArray(res)) {
-        setOrderData(res);
-        setPagination({
-          ...pagination,
-          total: res.length,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        });
-      }
-    } catch (error) {
-      console.error("Failed to fetch orders", error);
-      message.error("Failed to fetch orders");
-    } finally {
-      setTableLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      fetchOrders(1, pagination.pageSize, searchTerm);
-    }, 500);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchTerm]);
-
-  const handleTableChange = (newPagination: { current?: number; pageSize?: number }) => {
-    fetchOrders(newPagination.current || 1, newPagination.pageSize || 10, searchTerm);
-  };
-
-  const handleView = (record: OrderRecord) => {
-    setSelectedOrder(record);
-    setIsModalOpen(true);
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      setTableLoading(true);
-      // await DELETE(`${ORDERS_ENDPOINT}/${id}`);
-      deleteOrder(id);
-      message.success("Order deleted successfully");
-      fetchOrders(pagination.current, pagination.pageSize, searchTerm);
+      // const res = await GET(ORDERS_ENDPOINT, { page: currentPage, pageSize: currentPageSize, startDate: fromDate, endDate: toDate, paymentStatus, orderStatus });
+      const res = await getOrders({
+        page: currentPage,
+        pageSize: currentPageSize,
+        startDate: fromDate,
+        endDate: toDate,
+        paymentStatus,
+        orderStatus,
+      });
+      setOrderData(res.data);
+      setTotal(res.total);
     } catch (error: unknown) {
-      console.error("Failed to delete order", error);
-      const errMsg = error instanceof Error ? error.message : "Failed to delete order";
+      console.error("Failed to fetch orders", error);
+      const errMsg = error instanceof Error ? error.message : "Failed to fetch orders";
       message.error(errMsg);
     } finally {
       setTableLoading(false);
     }
   };
 
+  useEffect(() => {
+    fetchOrders(page, pageSize, startDate, endDate, paymentStatusFilter, orderStatusFilter);
+  }, [page, pageSize, startDate, endDate, paymentStatusFilter, orderStatusFilter]);
+
+  const handleCopy = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      message.success(`${label} copied`);
+    } catch (error) {
+      console.error(`Failed to copy ${label}`, error);
+      message.error(`Failed to copy ${label}`);
+    }
+  };
+
+  const handleOrderStatusChange = async (order: Order, nextStatus: string) => {
+    const previousStatus = order.order_status;
+
+    setOrderData((prev) =>
+      prev.map((item) =>
+        item.id === order.id ? { ...item, order_status: nextStatus } : item
+      )
+    );
+    setUpdatingIds((prev) => ({ ...prev, [order.id]: true }));
+
+    try {
+      // await PATCH(`${ORDERS_ENDPOINT}/${order.id}`, { order_status: nextStatus });
+      await updateOrderStatus(order.id, nextStatus);
+      message.success(`Order status updated to ${nextStatus}`);
+    } catch (error: unknown) {
+      console.error("Failed to update order status", error);
+      setOrderData((prev) =>
+        prev.map((item) =>
+          item.id === order.id ? { ...item, order_status: previousStatus } : item
+        )
+      );
+      const errMsg =
+        error instanceof Error ? error.message : "Failed to update order status";
+      message.error(errMsg);
+    } finally {
+      setUpdatingIds((prev) => {
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+    }
+  };
+
   const columns = [
     {
-      title: <span className="font-semi">Images</span>,
-      dataIndex: "images",
-      key: "images",
-      width: 140,
-      render: (images: string[]) =>
-        images && images.length > 0 ? (
-          <Image.PreviewGroup>
-            <div className="flex gap-2">
-              {images.map((img, idx) => (
-                <Image
-                  key={idx}
-                  width={48}
-                  height={48}
-                  src={img}
-                  className="rounded-lg object-cover border"
-                />
-              ))}
+      title: <span className="font-semi">Order ID</span>,
+      dataIndex: "order_ref",
+      key: "order_ref",
+      width: 170,
+      render: (orderRef: string | null | undefined, record: Order) => {
+        const displayId = orderRef || record.id;
+        return (
+          <div className="flex items-center gap-1">
+            <Tag color="blue" className="font-mono font-semibold m-0">
+              {displayId}
+            </Tag>
+            <Tooltip title="Copy Order ID">
+              <Button
+                type="text"
+                size="small"
+                icon={<MdContentCopy size={12} className="text-gray-400 hover:text-gray-700" />}
+                onClick={() => handleCopy(displayId, "Order ID")}
+              />
+            </Tooltip>
+          </div>
+        );
+      },
+    },
+    {
+      title: <span className="font-semi">Customer Email</span>,
+      dataIndex: "customer_email",
+      key: "customer_email",
+      width: 220,
+      render: (email: string | null | undefined) => (
+        <span className="text-sm font-medium text-gray-800 break-all">
+          {email || "N/A"}
+        </span>
+      ),
+    },
+    {
+      title: <span className="font-semi">Items Summary</span>,
+      key: "items",
+      width: 220,
+      render: (_: unknown, record: Order) => {
+        const items = parseOrderItems(record.items);
+        const firstItem = items[0];
+        if (!firstItem) {
+          return <span className="text-xs text-gray-400">No items</span>;
+        }
+        return (
+          <div className="flex items-center gap-2.5">
+            <img
+              src={firstItem.image || DEFAULT_ORDER_PLACEHOLDER}
+              alt={getItemTitle(firstItem)}
+              className="w-9 h-9 rounded-lg object-cover border flex-shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-gray-800 truncate">
+                {getItemTitle(firstItem)}
+              </div>
+              <div className="text-xs text-gray-500">
+                {items.length} {items.length === 1 ? "item" : "items"}
+              </div>
             </div>
-          </Image.PreviewGroup>
-        ) : (
-          <Image
-            width={48}
-            height={48}
-            src={DEFAULT_ORDER_PLACEHOLDER}
-            className="rounded-lg object-cover border"
-          />
-        ),
+          </div>
+        );
+      },
     },
     {
-      title: <span className="font-semi">Username</span>,
-      dataIndex: "username",
-      key: "username",
-      render: (username: string) => (
-        <span className="font-local2 font-medium text-gray-800">{username}</span>
+      title: <span className="font-semi">Total Amount</span>,
+      dataIndex: "total_amount",
+      key: "total_amount",
+      width: 140,
+      render: (totalAmount: number | null | undefined) => (
+        <span className="font-bold text-[#007575] text-sm">
+          {formatINR(totalAmount)}
+        </span>
       ),
     },
     {
-      title: <span className="font-semi">Name</span>,
-      dataIndex: "name",
-      key: "name",
-      render: (name: string) => (
-        <span className="font-local2 font-semibold text-gray-900">{name}</span>
-      ),
-    },
-    {
-      title: <span className="font-semi">Price</span>,
-      dataIndex: "price",
-      key: "price",
-      width: 120,
-      render: (price: number) => (
-        <span className="font-local2 font-semibold text-[#007575]">₹{price ?? 0}</span>
-      ),
-    },
-    {
-      title: <span className="font-semi">Payment ID</span>,
-      dataIndex: "paymentId",
-      key: "paymentId",
-      render: (paymentId: string) => (
-        <Tag color="green" className="font-mono m-0">
-          {paymentId}
+      title: <span className="font-semi">Payment Status</span>,
+      dataIndex: "payment_status",
+      key: "payment_status",
+      width: 140,
+      render: (paymentStatus: string | null | undefined) => (
+        <Tag
+          color={getPaymentStatusColor(paymentStatus)}
+          className="m-0 uppercase font-medium text-[11px]"
+        >
+          {paymentStatus || "pending"}
         </Tag>
       ),
     },
     {
-      title: <span className="font-semi">Actions</span>,
-      key: "actions",
-      width: 140,
-      render: (_: unknown, record: OrderRecord) => (
-        <div className="flex gap-3">
-          <Button
-            type="text"
-            icon={<FaEye size={18} className="text-gray-500 hover:text-blue-500" />}
-            onClick={() => handleView(record)}
+      title: <span className="font-semi">Order Status</span>,
+      key: "order_status",
+      width: 155,
+      render: (_: unknown, record: Order) => {
+        const currentStatus = normalizeOrderStatus(record.order_status);
+        const isUpdating = Boolean(updatingIds[record.id]);
+        return (
+          <Select
+            size="small"
+            value={currentStatus}
+            options={ORDER_STATUS_OPTIONS}
+            loading={isUpdating}
+            disabled={isUpdating}
+            onChange={(val) => handleOrderStatusChange(record, val)}
+            style={{ width: 130 }}
           />
-          <Popconfirm
-            title="Are you sure to delete this order?"
-            onConfirm={() => handleDelete(record.id)}
-            okText="Yes"
-            cancelText="No"
-          >
-            <Button
-              type="text"
-              icon={<MdDeleteOutline size={18} color="red" />}
-            />
-          </Popconfirm>
-        </div>
+        );
+      },
+    },
+    {
+      title: <span className="font-semi">Action</span>,
+      key: "actions",
+      width: 130,
+      render: (_: unknown, record: Order) => (
+        <Button
+          type="default"
+          size="small"
+          icon={<FaEye size={13} />}
+          onClick={() => navigate(`/orders/${record.id}`)}
+          className="flex items-center gap-1"
+        >
+          View Details
+        </Button>
       ),
     },
   ];
@@ -191,84 +256,191 @@ const Oders = () => {
     <>
       <WelcomeBanner />
       <PageHeader title="Orders" backButton={true}>
-        <Input
-          placeholder="Search by Username, Name or Payment ID"
-          prefix={<IoIosSearch className="text-gray-400" />}
-          allowClear
-          className="border-gray-300 focus:border-gray-300 focus:ring-0 focus:outline-none focus:shadow-none w-64"
-          style={{
-            backgroundColor: "#f9fafb",
-            color: "#374151",
-            border: "1px solid #d1d5db",
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="date"
+            aria-label="From Date"
+            prefix={<span className="text-xs text-gray-400 mr-1">From:</span>}
+            value={startDate}
+            max={endDate || undefined}
+            onChange={(e) => {
+              setStartDate(e.target.value);
+              setPage(1);
+            }}
+            className="w-44"
+          />
+          <Input
+            type="date"
+            aria-label="To Date"
+            prefix={<span className="text-xs text-gray-400 mr-1">To:</span>}
+            value={endDate}
+            min={startDate || undefined}
+            onChange={(e) => {
+              setEndDate(e.target.value);
+              setPage(1);
+            }}
+            className="w-44"
+          />
+          {(startDate || endDate) && (
+            <Button
+              size="middle"
+              onClick={() => {
+                setStartDate("");
+                setEndDate("");
+                setPage(1);
+              }}
+            >
+              Clear
+            </Button>
+          )}
+        </div>
+        <Select
+          style={{ width: 155 }}
+          options={PAYMENT_STATUS_FILTER_OPTIONS}
+          value={paymentStatusFilter}
+          onChange={(val) => {
+            setPaymentStatusFilter(val || "all");
+            setPage(1);
           }}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          value={searchTerm}
+        />
+        <Select
+          style={{ width: 165 }}
+          options={ORDER_STATUS_FILTER_OPTIONS}
+          value={orderStatusFilter}
+          onChange={(val) => {
+            setOrderStatusFilter(val || "all");
+            setPage(1);
+          }}
         />
       </PageHeader>
 
-      <Table
-        columns={columns}
-        dataSource={orderData}
-        loading={tableLoading}
-        pagination={{
-          ...pagination,
-          pageSizeOptions: ["5", "10", "20", "50"],
-          showSizeChanger: true,
-        }}
-        onChange={handleTableChange}
-        rowKey="id"
-      />
+      {tableLoading && orderData.length === 0 ? (
+        <div className="bg-white p-6 rounded-xl border border-gray-200">
+          <Skeleton active paragraph={{ rows: 6 }} />
+        </div>
+      ) : (
+        <>
+          {/* Desktop / Tablet Table */}
+          <div className="hidden md:block">
+            <Table
+              columns={columns}
+              dataSource={orderData}
+              loading={tableLoading}
+              scroll={{ x: 1050 }}
+              locale={{
+                emptyText: <Empty description="No orders match your filters" />,
+              }}
+              pagination={{
+                current: page,
+                pageSize: pageSize,
+                total: total,
+                defaultPageSize: 20,
+                pageSizeOptions: ["20", "50", "100"],
+                showSizeChanger: true,
+                showTotal: (tot, range) => `${range[0]}-${range[1]} of ${tot} orders`,
+                onChange: (newPage, newPageSize) => {
+                  if (newPageSize !== pageSize) {
+                    setPage(1);
+                    setPageSize(newPageSize);
+                  } else {
+                    setPage(newPage);
+                  }
+                },
+              }}
+              rowKey="id"
+            />
+          </div>
 
-      <Modal
-        title="Order Details"
-        open={isModalOpen}
-        onCancel={() => {
-          setIsModalOpen(false);
-          setSelectedOrder(null);
-        }}
-        footer={null}
-        width={650}
-        centered
-      >
-        {selectedOrder && (
-          <div className="space-y-4 py-2">
-            <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label="Username">{selectedOrder.username}</Descriptions.Item>
-              <Descriptions.Item label="Name">{selectedOrder.name}</Descriptions.Item>
-              <Descriptions.Item label="Price">
-                <span className="font-semibold text-[#007575]">₹{selectedOrder.price}</span>
-              </Descriptions.Item>
-              <Descriptions.Item label="Payment ID">
-                <Tag color="green" className="font-mono m-0">
-                  {selectedOrder.paymentId}
-                </Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="Description">
-                {selectedOrder.description}
-              </Descriptions.Item>
-            </Descriptions>
+          {/* Mobile Responsive Cards */}
+          <div className="md:hidden space-y-3">
+            {orderData.length === 0 ? (
+              <div className="bg-white p-8 rounded-xl border border-gray-200">
+                <Empty description="No orders match your filters" />
+              </div>
+            ) : (
+              orderData.map((order) => {
+                const items = parseOrderItems(order.items);
+                const firstItem = items[0];
+                const currentStatus = normalizeOrderStatus(order.order_status);
+                const isUpdating = Boolean(updatingIds[order.id]);
 
-            {selectedOrder.images && selectedOrder.images.length > 0 && (
-              <div>
-                <div className="font-semibold text-gray-700 mb-2">Images</div>
-                <Image.PreviewGroup>
-                  <div className="flex gap-3 flex-wrap">
-                    {selectedOrder.images.map((img, idx) => (
-                      <Image
-                        key={idx}
-                        width={96}
-                        height={96}
-                        src={img}
-                        className="rounded-lg object-cover border"
-                      />
-                    ))}
-                  </div>
-                </Image.PreviewGroup>
+                return (
+                  <Card key={order.id} size="small" className="rounded-xl shadow-sm">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <Tag color="blue" className="font-mono font-semibold m-0 text-xs">
+                        {order.order_ref || order.id}
+                      </Tag>
+                      <Tag
+                        color={getPaymentStatusColor(order.payment_status)}
+                        className="m-0 uppercase text-[11px]"
+                      >
+                        {order.payment_status || "pending"}
+                      </Tag>
+                    </div>
+
+                    <div className="text-xs space-y-1 mb-3">
+                      <div className="text-gray-800 font-medium break-all">
+                        {order.customer_email || "N/A"}
+                      </div>
+                      <div className="text-gray-600">
+                        {items.length} {items.length === 1 ? "item" : "items"}
+                        {firstItem ? ` — ${getItemTitle(firstItem)}` : ""}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t pt-2.5 gap-2">
+                      <div className="text-sm font-bold text-[#007575]">
+                        {formatINR(order.total_amount)}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Select
+                          size="small"
+                          value={currentStatus}
+                          options={ORDER_STATUS_OPTIONS}
+                          loading={isUpdating}
+                          disabled={isUpdating}
+                          onChange={(val) => handleOrderStatusChange(order, val)}
+                          style={{ width: 112 }}
+                        />
+                        <Button
+                          size="small"
+                          icon={<FaEye size={12} />}
+                          onClick={() => navigate(`/orders/${order.id}`)}
+                        >
+                          View Details
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })
+            )}
+
+            {total > 0 && (
+              <div className="flex justify-center pt-2 pb-4">
+                <Pagination
+                  current={page}
+                  pageSize={pageSize}
+                  total={total}
+                  defaultPageSize={20}
+                  pageSizeOptions={["20", "50", "100"]}
+                  showSizeChanger={true}
+                  size="small"
+                  onChange={(newPage, newPageSize) => {
+                    if (newPageSize !== pageSize) {
+                      setPage(1);
+                      setPageSize(newPageSize);
+                    } else {
+                      setPage(newPage);
+                    }
+                  }}
+                />
               </div>
             )}
           </div>
-        )}
-      </Modal>
+        </>
+      )}
     </>
   );
 };
